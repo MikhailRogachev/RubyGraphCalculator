@@ -1,4 +1,5 @@
 using RubyGraphCalculator.Core.Angles;
+using RubyGraphCalculator.Core.Contracts;
 using RubyGraphCalculator.Core.Trigonometry;
 
 namespace RubyGraphCalculator.Core.Signals;
@@ -6,22 +7,9 @@ namespace RubyGraphCalculator.Core.Signals;
 /// <summary>Generates sampled test signals.</summary>
 public static class SignalGenerator
 {
-    private const double MinFrequency = 40.0;
-    private const double MaxFrequency = 30_000.0;
-    private const double MinAmplitude = 0.1;
-    private const double MaxAmplitude = 5.0;
-    internal const int MinSampleRate = 1_000;
-    internal const int MaxSampleRate = 192_000;
-    private const double MinDuration = 0.1;
-    private const double MaxDuration = 20.0;
-    private const int MinComponents = 1;
-    private const int MaxComponents = 4;
-
     // duration · sampleRate can land just below a whole number (0.7 · 44 100 = 30 869.999…);
     // without this epsilon floor() would lose the last sample.
     private const double SampleCountEpsilon = 1e-9;
-
-    private const double TwoPi = 2.0 * Math.PI;
 
     /// <summary>
     /// Generates amplitude · sin(2π · frequency · t + phase), sampled at t = n / sampleRate
@@ -56,10 +44,10 @@ public static class SignalGenerator
     {
         ArgumentNullException.ThrowIfNull(components);
 
-        if (components.Count < MinComponents || components.Count > MaxComponents)
+        if (components.Count < SignalLimits.MinComponents || components.Count > SignalLimits.MaxComponents)
         {
             throw new ArgumentException(
-                $"Between {MinComponents} and {MaxComponents} components are required, but there were {components.Count}.",
+                $"Between {SignalLimits.MinComponents} and {SignalLimits.MaxComponents} components are required, but there were {components.Count}.",
                 nameof(components));
         }
 
@@ -73,8 +61,8 @@ public static class SignalGenerator
             var component = components[k]
                 ?? throw new ArgumentException($"Component {k} is null.", nameof(components));
 
-            EnsureInRange(component.Frequency, MinFrequency, MaxFrequency, $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
-            EnsureInRange(component.Amplitude, MinAmplitude, MaxAmplitude, $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
+            EnsureInRange(component.Frequency, SignalLimits.MinFrequency, SignalLimits.MaxFrequency, $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
+            EnsureInRange(component.Amplitude, SignalLimits.MinAmplitude, SignalLimits.MaxAmplitude, $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
 
             if (component.Phase is null)
             {
@@ -86,8 +74,8 @@ public static class SignalGenerator
             phases[k] = component.Phase.Radians;
         }
 
-        EnsureInRange(sampleRate, MinSampleRate, MaxSampleRate, nameof(sampleRate));
-        EnsureInRange(duration, MinDuration, MaxDuration, nameof(duration));
+        EnsureInRange(sampleRate, SignalLimits.MinSampleRate, SignalLimits.MaxSampleRate, nameof(sampleRate));
+        EnsureInRange(duration, SignalLimits.MinDuration, SignalLimits.MaxDuration, nameof(duration));
 
         var count = (int)Math.Floor(duration * sampleRate + SampleCountEpsilon);
         var time = new double[count];
@@ -106,7 +94,7 @@ public static class SignalGenerator
                 // f · n / sampleRate is reduced to its fractional part before multiplying by 2π:
                 // 2π · f · t itself reaches millions of radians for long signals and loses precision.
                 var fractionalCycles = frequencies[k] * n % sampleRate / sampleRate;
-                var angle = Angle.FromRadians(TwoPi * fractionalCycles + phases[k]);
+                var angle = Angle.FromRadians(Math.Tau * fractionalCycles + phases[k]);
 
                 sum += amplitudes[k] * Trig.Sin(angle);
             }

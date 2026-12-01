@@ -6,7 +6,7 @@ namespace RubyGraphCalculator.Core.Angles;
 public sealed class Angle
 {
     private const double FullTurnDegrees = 360.0;
-    private const double FullTurnRadians = 2.0 * Math.PI;
+    private const double FullTurnRadians = Math.Tau;
     private const double RadiansPerDegree = Math.PI / 180.0;
     private const double DegreesPerRadian = 180.0 / Math.PI;
 

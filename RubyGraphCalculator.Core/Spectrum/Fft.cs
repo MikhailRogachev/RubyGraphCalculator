@@ -1,6 +1,6 @@
 using System.Numerics;
 using RubyGraphCalculator.Core.Angles;
-using RubyGraphCalculator.Core.Signals;
+using RubyGraphCalculator.Core.Contracts;
 using RubyGraphCalculator.Core.Trigonometry;
 
 namespace RubyGraphCalculator.Core.Spectrum;
@@ -9,7 +9,6 @@ namespace RubyGraphCalculator.Core.Spectrum;
 public static class Fft
 {
     private const int MinLength = 2;
-    private const double TwoPi = 2.0 * Math.PI;
 
     /// <summary>
     /// Computes the one-sided amplitude spectrum of <paramref name="values"/>. A signal of length N that is
@@ -47,12 +46,12 @@ public static class Fft
                 $"At least {MinLength} values are required, but there were {values.Length}.", nameof(values));
         }
 
-        if (sampleRate < SignalGenerator.MinSampleRate || sampleRate > SignalGenerator.MaxSampleRate)
+        if (sampleRate < SignalLimits.MinSampleRate || sampleRate > SignalLimits.MaxSampleRate)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(sampleRate),
                 sampleRate,
-                $"Value must be between {SignalGenerator.MinSampleRate} and {SignalGenerator.MaxSampleRate}, but was {sampleRate}.");
+                $"Value must be between {SignalLimits.MinSampleRate} and {SignalLimits.MaxSampleRate}, but was {sampleRate}.");
         }
 
         for (var n = 0; n < values.Length; n++)
@@ -114,7 +113,7 @@ public static class Fft
 
         for (var k = 0; k < real.Length; k++)
         {
-            var angle = Angle.FromRadians(TwoPi * k / length);
+            var angle = Angle.FromRadians(Math.Tau * k / length);
 
             real[k] = Trig.Cos(angle);
             imaginary[k] = -Trig.Sin(angle);
