@@ -10,8 +10,8 @@ public static class SignalGenerator
     private const double MaxFrequency = 30_000.0;
     private const double MinAmplitude = 0.1;
     private const double MaxAmplitude = 5.0;
-    private const int MinSampleRate = 1_000;
-    private const int MaxSampleRate = 192_000;
+    internal const int MinSampleRate = 1_000;
+    internal const int MaxSampleRate = 192_000;
     private const double MinDuration = 0.1;
     private const double MaxDuration = 20.0;
     private const int MinComponents = 1;
