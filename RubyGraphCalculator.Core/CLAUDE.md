@@ -34,9 +34,25 @@
   as a separate `Signal` and add the arrays (4 components at 20 s × 192 kHz would allocate ~250 MB).
   The phase of each component is computed as in `Sin` (fractional cycles, never accumulated)
 - `Sin` is implemented via `Sum` with one component. Do not duplicate the generation logic in `Sin`
-- FFT accepts signals of any length. Signals whose length is not a power of two are zero-padded to the next power of two; FFT is implemented with the Cooley-Tukey algorithm
-- FFT returns amplitudes for frequencies from 0 to sample rate / 2, together with the frequency of each point
-- Amplitudes are normalized: a sine wave with amplitude A produces a peak of height A
+- FFT: `Fft.Compute(double[] values, int sampleRate)` in `Spectrum/` returns
+  `record AmplitudeSpectrum(double[] Frequencies, double[] Amplitudes, double NyquistFrequency)`.
+  Never name a type like its namespace (a type `Spectrum` in namespace `...Spectrum` forces aliases everywhere)
+  It takes only the values: the time axis is not needed, the sample rate gives the frequencies
+- Input: at least 2 values; sampleRate in the same range as for signals (1 000–192 000 Hz).
+  Fewer than 2 values, null, NaN or infinity in the values, or sampleRate out of range → `ArgumentException`
+- A signal of length N that is not a power of two is zero-padded to the next power of two M.
+  The spectrum has M/2 + 1 points: frequencies k · sampleRate / M for k = 0 … M/2 (0 Hz to Nyquist inclusive)
+- FFT is an iterative in-place radix-2 Cooley–Tukey with bit-reversal permutation, never recursive
+  (a recursive version allocates many temporary arrays at 4 194 304 points)
+- Complex numbers are kept in two arrays (real and imaginary parts). Do not use `System.Numerics.Complex`:
+  its Exp/FromPolarCoordinates call Math.Sin/Math.Cos internally. Twiddle factors e^(−2πik/M) use `Trig.Sin`/`Trig.Cos`
+- Normalization uses the original length N (not M): amplitude = 2·|Xₖ| / N for 0 < k < M/2,
+  and |Xₖ| / N for k = 0 and k = M/2 (no factor 2 at 0 Hz and at Nyquist)
+- A sine wave with amplitude A gives a peak of exactly A only when N is a power of two (no padding) and its
+  frequency falls exactly on a spectrum point. With zero-padding the peak is close to A (within 1 %),
+  because the padded signal no longer holds a whole number of periods.
+  If the frequency falls between spectrum points, the energy leaks into neighbouring points (spectral leakage) -
+  this is expected behaviour, not a bug
 - Core does not throw for frequencies above Nyquist. It exposes the Nyquist frequency so the UI can warn
 - Input data errors are handled via exceptions (`ArgumentException`, etc.) `RubyGraphCalculator.UI` is responsible for logging them
 - Every new feature must include tests in `RubyGraphCalculator.Core.Tests`
