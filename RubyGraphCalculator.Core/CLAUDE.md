@@ -16,6 +16,10 @@
 - `Trig.Cos` is implemented via `Trig.Sin`: cos x = sin(x + π/2)
 - Core never calls `Math.Sin`, `Math.Cos` or other `Math` trigonometric functions.
   Tests may use them as a reference
+- All input limits live in `Contracts/SignalLimits` (public constants): frequency, amplitude,
+  sample rate, duration, number of components. `SignalGenerator`, `Fft` and the UI use them;
+  never copy these numbers. Tests keep their own literal values: they are an independent specification
+- Use `Math.Tau` for 2π; do not define own TwoPi constants
 - `SignalGenerator.Sin(frequency, amplitude, phase, sampleRate, duration)` returns `Signal(Time, Values)`
 - Valid ranges (outside → `ArgumentException`, also for NaN and infinity):
   frequency 40–30 000 Hz, amplitude 0.1–5, sampleRate 1 000–192 000 Hz, duration 0.1–20 s
@@ -58,6 +62,7 @@
 - Every new feature must include tests in `RubyGraphCalculator.Core.Tests`
 
 ## Folder structure
-- Folders by feature: `Angles/`, `Trigonometry/`, `Signals/`, `Spectrum/`.
-  New code goes into the matching folder; ask before creating a new top-level folder
+- Folders by feature: `Angles/`, `Trigonometry/`, `Signals/`, `Spectrum/`, plus `Contracts/`.
+  `Contracts/` holds only what several features or the UI share: limits, shared interfaces.
+  Code of a single feature goes into that feature's folder; ask before creating a new top-level folder
 - Namespace matches the folder: `RubyGraphCalculator.Core.Angles`

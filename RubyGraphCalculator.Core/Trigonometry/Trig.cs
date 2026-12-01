@@ -7,7 +7,6 @@ public static class Trig
 {
     private const double HalfPi = Math.PI / 2.0;
     private const double ThreeHalvesPi = 3.0 * Math.PI / 2.0;
-    private const double TwoPi = 2.0 * Math.PI;
 
     // On [0, π/2] the Taylor terms fall below double precision well before this many terms
     // (the 13th term for x = π/2 is about 1e-25). The limit only guards against an endless loop.
@@ -38,7 +37,7 @@ public static class Trig
             return -SinTaylor(x - Math.PI);
         }
 
-        return -SinTaylor(TwoPi - x);
+        return -SinTaylor(Math.Tau - x);
     }
 
     /// <summary>Returns the cosine of <paramref name="angle"/>.</summary>
