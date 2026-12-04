@@ -10,7 +10,9 @@
 ## Technologies
 - WPF
 - `TargetFramework`: `net10.0` for `RubyGraphCalculator.Core` and `RubyGraphCalculator.Core.Tests`   (Core has no WPF dependency)
-- `TargetFramework`: `net10.0-windows` for `RubyGraphCalculator.UI` and `RubyGraphCalculator.UI.Tests`
+- `TargetFramework`: `net10.0-windows10.0.19041.0` for `RubyGraphCalculator.UI` and `RubyGraphCalculator.UI.Tests`
+  (ScottPlot depends on SkiaSharp.Views.WPF, which needs Windows 10 2004+; with `net10.0-windows`
+  NuGet falls back to .NET Framework assets and reports NU1701)
 - C#
 - MVVM
 - Do not change the .NET version, `TargetFramework`, or NuGet packages without an explicit request

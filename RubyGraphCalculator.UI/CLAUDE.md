@@ -17,6 +17,10 @@
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).
   Code-behind is not used for charts.
+- Use ScottPlot 5 (the latest stable 5.x when installing) and only the ScottPlot 5 API.
+  ScottPlot 4 has a different API (for example `plot.AddSignal(...)` in 4 vs `plot.Add.Signal(...)` in 5):
+  never follow ScottPlot 4 examples
+- Signals can have millions of points: use the Signal plot type (made for evenly spaced data), not Scatter
 
 ## Key UI rules (details in `docs/ui-spec.md`)
 - Two charts in one window: the sum of up to 4 sine waves on top, its spectrum below
@@ -30,7 +34,10 @@
 
 ## Logging (Serilog)
 - Configured once at application startup (`App.xaml.cs`).
-- Output: to a file (`logs/` folder, in `.gitignore`) and to the debug window.
+- Output: to a file in `%AppData%\RubyGraphCalculator\logs` and to the debug window.
+  Never write logs to the program folder: it can be read-only (for example under `C:\Program Files`)
+- The log file rolls daily; only the last 7 files are kept
+- Levels: Information and above to the file, Debug and above to the debug window
 - The dependency is injected as `Serilog.ILogger` so it can be mocked in tests.
 - Exceptions from `RubyGraphCalculator.Core` are caught in `RubyGraphCalculator.UI` and logged.
 
