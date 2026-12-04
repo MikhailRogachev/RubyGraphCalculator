@@ -19,6 +19,10 @@
 - All input limits live in `Contracts/SignalLimits` (public constants): frequency, amplitude,
   sample rate, duration, number of components. `SignalGenerator`, `Fft` and the UI use them;
   never copy these numbers. Tests keep their own literal values: they are an independent specification
+- `Contracts/SignalValidator` checks whether numbers are allowed: frequency, amplitude, sample rate,
+  duration and the number of components (using `SignalLimits`). It works with numbers only, never with text.
+  It returns data about the result (which value was checked, the value, the bounds), not a ready message:
+  the UI writes the texts. `SignalGenerator` and `Fft` use it instead of their own range checks
 - Use `Math.Tau` for 2π; do not define own TwoPi constants
 - `SignalGenerator.Sin(frequency, amplitude, phase, sampleRate, duration)` returns `Signal(Time, Values)`
 - Valid ranges (outside → `ArgumentException`, also for NaN and infinity):

@@ -46,13 +46,7 @@ public static class Fft
                 $"At least {MinLength} values are required, but there were {values.Length}.", nameof(values));
         }
 
-        if (sampleRate < SignalLimits.MinSampleRate || sampleRate > SignalLimits.MaxSampleRate)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(sampleRate),
-                sampleRate,
-                $"Value must be between {SignalLimits.MinSampleRate} and {SignalLimits.MaxSampleRate}, but was {sampleRate}.");
-        }
+        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckSampleRate(sampleRate), nameof(sampleRate));
 
         for (var n = 0; n < values.Length; n++)
         {
