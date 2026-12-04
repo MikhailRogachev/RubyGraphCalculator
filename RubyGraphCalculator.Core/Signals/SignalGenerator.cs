@@ -44,12 +44,7 @@ public static class SignalGenerator
     {
         ArgumentNullException.ThrowIfNull(components);
 
-        if (components.Count < SignalLimits.MinComponents || components.Count > SignalLimits.MaxComponents)
-        {
-            throw new ArgumentException(
-                $"Between {SignalLimits.MinComponents} and {SignalLimits.MaxComponents} components are required, but there were {components.Count}.",
-                nameof(components));
-        }
+        LimitCheckGuard.ThrowIfInvalid(SignalValidator.CheckComponentCount(components.Count), nameof(components));
 
         // Copied into arrays once so the hot loop below reads plain doubles.
         var frequencies = new double[components.Count];
@@ -61,8 +56,12 @@ public static class SignalGenerator
             var component = components[k]
                 ?? throw new ArgumentException($"Component {k} is null.", nameof(components));
 
-            EnsureInRange(component.Frequency, SignalLimits.MinFrequency, SignalLimits.MaxFrequency, $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
-            EnsureInRange(component.Amplitude, SignalLimits.MinAmplitude, SignalLimits.MaxAmplitude, $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
+            LimitCheckGuard.ThrowIfOutOfRange(
+                SignalValidator.CheckFrequency(component.Frequency),
+                $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
+            LimitCheckGuard.ThrowIfOutOfRange(
+                SignalValidator.CheckAmplitude(component.Amplitude),
+                $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
 
             if (component.Phase is null)
             {
@@ -74,8 +73,8 @@ public static class SignalGenerator
             phases[k] = component.Phase.Radians;
         }
 
-        EnsureInRange(sampleRate, SignalLimits.MinSampleRate, SignalLimits.MaxSampleRate, nameof(sampleRate));
-        EnsureInRange(duration, SignalLimits.MinDuration, SignalLimits.MaxDuration, nameof(duration));
+        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckSampleRate(sampleRate), nameof(sampleRate));
+        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckDuration(duration), nameof(duration));
 
         var count = (int)Math.Floor(duration * sampleRate + SampleCountEpsilon);
         var time = new double[count];
@@ -103,15 +102,5 @@ public static class SignalGenerator
         }
 
         return new Signal(time, values);
-    }
-
-    private static void EnsureInRange(double value, double min, double max, string paramName)
-    {
-        // Written as a negated range check so that NaN (for which every comparison is false) is rejected too.
-        if (!(value >= min && value <= max))
-        {
-            throw new ArgumentOutOfRangeException(
-                paramName, value, $"Value must be between {min} and {max}, but was {value}.");
-        }
     }
 }

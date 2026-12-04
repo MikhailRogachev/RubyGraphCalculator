@@ -7,6 +7,19 @@
 - The user selects degrees or radians in the UI (degrees by default). The ViewModel creates `Angle`
   with the chosen unit and passes it to `RubyGraphCalculator.Core`.
 
+## Number input and display
+- The decimal separator is always a dot. Parse and format every number with `CultureInfo.InvariantCulture`,
+  never with the Windows settings: `double.Parse`/`TryParse`/`ToString` without a culture use them and break
+  on computers with a comma separator. No thousands separators
+- Input is checked in two steps. 1) The UI checks that the text is a number. 2) `SignalValidator` (Core)
+  checks that the number is allowed. The UI never checks ranges itself
+- Input errors (step 1): a comma → "Use a dot as the decimal separator"; any other non-number →
+  "Enter a number"; the sample rate must be a whole number
+- An empty field counts as 0: the field then shows "0", and the value goes to step 2
+  (so an empty phase field becomes 0°, which is allowed)
+- Range errors (step 2): the UI writes the message from the data returned by `SignalValidator`,
+  for example "Frequency must be between 40 and 30000 Hz"
+
 ## MVVM
 - No third-party MVVM libraries. `INotifyPropertyChanged` is implemented manually.
 - All ViewModels inherit from `ViewModelBase` (`SetProperty` + `[CallerMemberName]`).
