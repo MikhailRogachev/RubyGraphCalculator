@@ -133,7 +133,6 @@ The UI language is English.
 
 ## Open questions
 
-- ViewModel tests and `SignalGenerator`: `SignalGenerator` is a static class, so it cannot be mocked.
-  Either add an `ISignalGenerator` interface in Core, or test the ViewModel with the real generator
-  and change the rule in `RubyGraphCalculator.UI.Tests/CLAUDE.md`.
+- Resolved: ViewModel tests mock `ISignalAnalysisService` (Core/Contracts); its implementation
+  `SignalAnalysisService` (UI/Services) calls the static `SignalGenerator` and `Fft`.
 - Mockup states not drawn yet: validation error, calculation in progress, dialogs.

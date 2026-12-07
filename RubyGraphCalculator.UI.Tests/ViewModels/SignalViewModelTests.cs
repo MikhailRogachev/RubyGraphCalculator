@@ -559,6 +559,38 @@ public sealed class SignalViewModelTests
         Assert.That(() => new SignalViewModel(null!), Throws.ArgumentNullException);
     }
 
+    [Test]
+    public void RemoveCommand_WithoutCanRemove_IsAlwaysEnabled()
+    {
+        var card = new SignalViewModel(_ => { });
+
+        Assert.That(card.RemoveCommand.CanExecute(null), Is.True);
+    }
+
+    [Test]
+    public void RemoveCommand_CanRemoveReturnsFalse_IsDisabled()
+    {
+        var card = new SignalViewModel(_ => { }, () => false);
+
+        Assert.That(card.RemoveCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void RemoveCommand_CanExecuteFollowsCanRemove()
+    {
+        var canRemove = true;
+        var card = new SignalViewModel(_ => { }, () => canRemove);
+        var enabledBefore = card.RemoveCommand.CanExecute(null);
+
+        canRemove = false;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enabledBefore, Is.True);
+            Assert.That(card.RemoveCommand.CanExecute(null), Is.False);
+        });
+    }
+
     // Number and title
 
     [Test]

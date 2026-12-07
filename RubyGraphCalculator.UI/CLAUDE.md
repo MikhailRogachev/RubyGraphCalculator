@@ -14,11 +14,18 @@
 - Input is checked in two steps. 1) The UI checks that the text is a number. 2) `SignalValidator` (Core)
   checks that the number is allowed. The UI never checks ranges itself
 - Input errors (step 1): a comma → "Use a dot as the decimal separator"; any other non-number →
-  "Enter a number"; the sample rate must be a whole number
+  "Enter a number"; the sample rate must be a whole number: it is parsed with `int.TryParse(text,
+  NumberStyles.Integer, CultureInfo.InvariantCulture)`, so "44100.5" and "1e4" → "Enter a whole number"
 - An empty field counts as 0: the field then shows "0", and the value goes to step 2
   (so an empty phase field becomes 0°, which is allowed)
 - Range errors (step 2): the UI writes the message from the data returned by `SignalValidator`,
   for example "Frequency must be between 40 and 30000 Hz"
+- Range messages are built only by `ViewModels/RangeErrorMessages.Format(LimitCheck)`, never inside a ViewModel:
+  "Frequency must be between 40 and 30000 Hz", "Amplitude must be between 0.1 and 5",
+  "Sample rate must be between 1000 and 192000 Hz", "Duration must be between 0.1 and 20 s"
+- Parsing is shared: `ViewModels/NumberInput` (static) turns a text into a number or an input error
+  (`TryParseNumber` for decimals, `TryParseWholeNumber` for the sample rate). `SignalViewModel` and `MainViewModel`
+  both use it; no ViewModel has its own parsing code
 
 ## MVVM
 - No third-party MVVM libraries. `INotifyPropertyChanged` is implemented manually.
@@ -40,6 +47,9 @@
   makes the newly entered number the exact value. Switching the unit never starts a recalculation
 - The card removes itself through an `Action<SignalViewModel>` that `MainViewModel` passes to its constructor;
   the remove button is the card's own `RelayCommand`
+- The constructor has an optional second parameter `Func<bool>? canRemove` (null → always true); it becomes
+  the `canExecute` of `RemoveCommand`. `MainViewModel` passes `() => !IsCalculating` and calls
+  `RemoveCommand.RaiseCanExecuteChanged()` on every card when a calculation starts and ends
 - When the user leaves a field whose value changed and the new value is valid, the card raises
   `ValueCommitted`; `MainViewModel` subscribes to it to start a recalculation
 - The card number ("Signal 1 … 4") is set by `MainViewModel`; the card only shows it
@@ -59,6 +69,33 @@
   (the charts do not change). While the phase field has an error, `PhaseHint` is empty
 - `SineComponent? ToComponent()` returns the card's component, or null if the card has errors
 - `Number` has a public setter (set by `MainViewModel`); `Title` is "Signal {Number}" and changes with it
+
+## Main window (`MainViewModel`)
+- Holds the signal cards (`ObservableCollection<SignalViewModel> Signals`, 0 to 4) and the common fields
+  `SampleRateText` (default "10000") and `DurationText` (default "1"), parsed and validated like the card fields.
+  On first launch there are no cards
+- `AddSignalCommand` adds a card with the default values; disabled with 4 cards. Each card gets the remove action;
+  after a removal the cards are renumbered 1 … n without gaps
+- A calculation starts after: a card raises `ValueCommitted`, a common field commits a new valid value,
+  a card is added, a card is removed. It runs only if there is at least one card and no field (cards and common
+  fields) has an error. With 0 cards the charts are cleared and nothing is calculated. With an error nothing
+  happens: the charts keep the last valid result
+- The service gets a snapshot: a new array of `ToComponent()` of all cards, never the live collection
+- `StartCalculation()` is private and never throws: it awaits the service inside try/catch.
+  `OperationCanceledException` → charts cleared, logged at Debug. Any other exception → charts cleared,
+  logged at Error, the status shows "Calculation failed". The calculation `Task` is never left unobserved
+- Never `ConfigureAwait(false)` in ViewModels: the code after `await` must run on the UI thread, because it sets
+  bound properties. Unit tests cannot catch this (they have no SynchronizationContext)
+- While calculating: `IsCalculating` is true; `AddSignalCommand` and every card's `RemoveCommand` are disabled
+  (two calculations never run at the same time); only `CancelCalculationCommand` is enabled.
+  The View disables the fields through `IsCalculating`
+- Chart data is one property `ChartData? Charts` with `record ChartData(double[] SumValues, double SampleRate,
+  double SumLimit, double[] SpectrumFrequencies, double[] SpectrumAmplitudes)` in `ViewModels/`.
+  `SumLimit` is the sum of the amplitudes (fixed Y axis of the top chart). `null` means empty charts.
+  One property, so both charts always show the same calculation
+- `StatusText`: "Ready" (also at start and after a cancel), "Calculating…" while it runs, "Calculation failed"
+  after an error until the next calculation starts
+- Not in this step: Nyquist warnings, status bar details, session, closing dialogs
 
 ## Calculation service (`Services/SignalAnalysisService`)
 - Implements `ISignalAnalysisService` from `RubyGraphCalculator.Core/Contracts`. It calculates nothing itself:
@@ -100,4 +137,6 @@
   (`Services/`: session storage and other work with files)
   New code goes into the matching folder; ask before creating a new top-level folder
 - Namespace matches the folder: `RubyGraphCalculator.UI.Views`
-- `App.xaml` stays in the project root; its `StartupUri` points to `Views/MainWindow.xaml`
+- `App.xaml` stays in the project root. It has no `StartupUri`: `App.OnStartup` is the composition root.
+  It configures Serilog, then creates `SignalAnalysisService`, `MainViewModel(service, logger)` and
+  `MainWindow` with `DataContext` set to the `MainViewModel`, and shows the window. No DI container

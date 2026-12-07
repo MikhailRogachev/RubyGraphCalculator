@@ -68,6 +68,31 @@ public abstract class ViewModelBase : INotifyPropertyChanged, INotifyDataErrorIn
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     /// <summary>
+    /// Stores the text of an input field; an empty field becomes "0". Raises PropertyChanged also when the stored
+    /// text equals the old one but differs from what the View sent, so the text box shows "0".
+    /// </summary>
+    /// <param name="field">Backing field of the text property.</param>
+    /// <param name="value">The text the View sent.</param>
+    /// <param name="propertyName">Property name; filled in by the compiler.</param>
+    /// <returns>The stored text.</returns>
+    protected string SetInputText(ref string field, string? value, [CallerMemberName] string? propertyName = null)
+    {
+        var text = string.IsNullOrWhiteSpace(value) ? "0" : value;
+
+        if (!SetProperty(ref field, text, propertyName) && text != value)
+        {
+            OnPropertyChanged(propertyName);
+        }
+
+        return text;
+    }
+
+    /// <summary>Returns true if <paramref name="propertyName"/> has errors.</summary>
+    /// <param name="propertyName">Property name.</param>
+    /// <returns>True if the property has at least one error.</returns>
+    protected bool HasErrorsFor(string propertyName) => _errors.ContainsKey(propertyName);
+
+    /// <summary>
     /// Replaces the errors of <paramref name="propertyName"/> and raises <see cref="ErrorsChanged"/>.
     /// An empty list works like <see cref="ClearErrors"/>.
     /// </summary>
