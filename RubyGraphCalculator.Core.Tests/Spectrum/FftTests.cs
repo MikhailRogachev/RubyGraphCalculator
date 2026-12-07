@@ -533,4 +533,69 @@ public sealed class FftTests
     {
         Assert.That(() => Fft.Compute([1.0, 2.0], sampleRate), Throws.InstanceOf<ArgumentException>());
     }
+
+    // ===== Cancellation =====
+
+    private static CancellationToken CancelledToken() => new(canceled: true);
+
+    [TestCase(15)]
+    [TestCase(16)]
+    public void Compute_CancelledToken_ThrowsOperationCanceledException(int length)
+    {
+        Assert.That(
+            () => Fft.Compute(RandomValues(length), ValidSampleRate, CancelledToken()),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    // Arguments are validated before the token is checked.
+    private static readonly TestCaseData[] InvalidComputeArguments =
+    [
+        new TestCaseData(null, ValidSampleRate).SetName("Compute_NullValues_CancelledToken"),
+        new TestCaseData(new[] { 1.0 }, ValidSampleRate).SetName("Compute_OneValue_CancelledToken"),
+        new TestCaseData(new[] { 1.0, double.NaN }, ValidSampleRate).SetName("Compute_NaN_CancelledToken"),
+        new TestCaseData(new[] { 1.0, 2.0 }, 999).SetName("Compute_InvalidSampleRate_CancelledToken"),
+    ];
+
+    [TestCaseSource(nameof(InvalidComputeArguments))]
+    public void Compute_InvalidArgumentsWithCancelledToken_ThrowsArgumentException(double[]? values, int sampleRate)
+    {
+        Assert.That(
+            () => Fft.Compute(values!, sampleRate, CancelledToken()),
+            Throws.InstanceOf<ArgumentException>());
+    }
+
+    // With and without padding; both run through all butterfly stages.
+    [TestCase(1000)]
+    [TestCase(1024)]
+    public void Compute_TokenNotCancelled_GivesExactlyTheSameArraysAsWithoutToken(int length)
+    {
+        var values = RandomValues(length);
+        using var source = new CancellationTokenSource();
+
+        var withoutToken = Fft.Compute(values, ValidSampleRate);
+        var withToken = Fft.Compute(values, ValidSampleRate, source.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withToken.Frequencies, Is.EqualTo(withoutToken.Frequencies));
+            Assert.That(withToken.Amplitudes, Is.EqualTo(withoutToken.Amplitudes));
+            Assert.That(withToken.NyquistFrequency, Is.EqualTo(withoutToken.NyquistFrequency));
+        });
+    }
+
+    // The token is cancelled during the work, not before it: a transform of 4 194 304 points takes far longer
+    // than 50 ms. A correct implementation stops within milliseconds; an implementation that checks the token
+    // only at the start finishes the whole calculation and the test fails.
+    [Test]
+    public void Compute_CancelledDuringWork_ThrowsOperationCanceledException()
+    {
+        var values = RandomValues(4194304);
+        using var source = new CancellationTokenSource();
+
+        source.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        Assert.That(
+            () => Fft.Compute(values, ValidSampleRate, source.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
 }

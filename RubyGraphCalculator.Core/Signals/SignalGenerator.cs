@@ -11,6 +11,9 @@ public static class SignalGenerator
     // without this epsilon floor() would lose the last sample.
     private const double SampleCountEpsilon = 1e-9;
 
+    // Checking the token on every sample would slow the loop down; 4096 samples take well under a millisecond.
+    private const int CancellationCheckInterval = 4096;
+
     /// <summary>
     /// Generates amplitude · sin(2π · frequency · t + phase), sampled at t = n / sampleRate
     /// for n = 0 … N - 1, where N = floor(duration · sampleRate + 1e-9).
@@ -36,11 +39,17 @@ public static class SignalGenerator
     /// <param name="components">1 to 4 components; each uses the same ranges as <see cref="Sin"/>.</param>
     /// <param name="sampleRate">Sample rate in Hz, from 1 000 to 192 000.</param>
     /// <param name="duration">Duration in seconds, from 0.1 to 20.</param>
+    /// <param name="cancellationToken">Cancels the generation. Arguments are validated first.</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="components"/> is null, empty, has more than 4 elements or a null element,
     /// or a value is outside its range, NaN or infinity.
     /// </exception>
-    public static Signal Sum(IReadOnlyList<SineComponent> components, int sampleRate, double duration)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static Signal Sum(
+        IReadOnlyList<SineComponent> components,
+        int sampleRate,
+        double duration,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(components);
 
@@ -83,6 +92,11 @@ public static class SignalGenerator
         // One pass: each sample adds up all components, so no per-component arrays are allocated.
         for (var n = 0; n < count; n++)
         {
+            if (n % CancellationCheckInterval == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             time[n] = (double)n / sampleRate;
 
             var sum = 0.0;

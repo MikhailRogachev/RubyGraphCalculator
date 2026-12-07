@@ -644,4 +644,69 @@ public sealed class SignalGeneratorTests
             () => SignalGenerator.Sum([Valid()], ValidSampleRate, duration),
             Throws.InstanceOf<ArgumentException>());
     }
+
+    // ===== Sum: cancellation =====
+
+    private static CancellationToken CancelledToken() => new(canceled: true);
+
+    [Test]
+    public void Sum_CancelledToken_ThrowsOperationCanceledException()
+    {
+        Assert.That(
+            () => SignalGenerator.Sum([Valid()], ValidSampleRate, ValidDuration, CancelledToken()),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    // Arguments are validated before the token is checked.
+    private static readonly TestCaseData[] InvalidSumArguments =
+    [
+        new TestCaseData(Array.Empty<SineComponent>(), ValidSampleRate, ValidDuration).SetName("Sum_NoComponents_CancelledToken"),
+        new TestCaseData(null, ValidSampleRate, ValidDuration).SetName("Sum_NullComponents_CancelledToken"),
+        new TestCaseData(new[] { new SineComponent(39.0, ValidAmplitude, Angle.FromDegrees(0.0)) }, ValidSampleRate, ValidDuration)
+            .SetName("Sum_InvalidFrequency_CancelledToken"),
+        new TestCaseData(new[] { Valid() }, 999, ValidDuration).SetName("Sum_InvalidSampleRate_CancelledToken"),
+        new TestCaseData(new[] { Valid() }, ValidSampleRate, 0.0).SetName("Sum_InvalidDuration_CancelledToken"),
+    ];
+
+    [TestCaseSource(nameof(InvalidSumArguments))]
+    public void Sum_InvalidArgumentsWithCancelledToken_ThrowsArgumentException(
+        SineComponent[]? components, int sampleRate, double duration)
+    {
+        Assert.That(
+            () => SignalGenerator.Sum(components!, sampleRate, duration, CancelledToken()),
+            Throws.InstanceOf<ArgumentException>());
+    }
+
+    // 22 050 samples: the token is checked at several points of the loop (every 4096 samples).
+    [Test]
+    public void Sum_TokenNotCancelled_GivesExactlyTheSameArraysAsWithoutToken()
+    {
+        var components = Components((440.0, 1.0, 0.0), (1234.5, 0.5, 45.0), (30000.0, 2.0, 300.0));
+        using var source = new CancellationTokenSource();
+
+        var withoutToken = SignalGenerator.Sum(components, 44100, 0.5);
+        var withToken = SignalGenerator.Sum(components, 44100, 0.5, source.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withToken.Time, Is.EqualTo(withoutToken.Time));
+            Assert.That(withToken.Values, Is.EqualTo(withoutToken.Values));
+        });
+    }
+
+    // The token is cancelled during the work, not before it: 4 components × 3 840 000 samples take seconds.
+    // A correct implementation stops within milliseconds; an implementation that checks the token only
+    // at the start finishes the whole calculation and the test fails.
+    [Test]
+    public void Sum_CancelledDuringWork_ThrowsOperationCanceledException()
+    {
+        var components = Components((440.0, 1.0, 0.0), (1234.5, 0.5, 45.0), (15000.0, 2.0, 90.0), (30000.0, 5.0, 300.0));
+        using var source = new CancellationTokenSource();
+
+        source.CancelAfter(TimeSpan.FromMilliseconds(50));
+
+        Assert.That(
+            () => SignalGenerator.Sum(components, 192000, 20.0, source.Token),
+            Throws.InstanceOf<OperationCanceledException>());
+    }
 }

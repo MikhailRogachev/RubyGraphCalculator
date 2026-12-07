@@ -65,6 +65,17 @@
   If the frequency falls between spectrum points, the energy leaks into neighbouring points (spectral leakage) -
   this is expected behaviour, not a bug
 - Core does not throw for frequencies above Nyquist. It exposes the Nyquist frequency so the UI can warn
+- Cancellation: `Sum` and `Fft.Compute` take an optional last parameter `CancellationToken cancellationToken = default`.
+  Existing calls do not change. Arguments are validated first (invalid input → `ArgumentException` even if cancelled).
+  `Sum` checks the token every 4096 samples (including sample 0); `Fft.Compute` every 4096 twiddle factors
+  (building the table of M/2 factors with `Trig` takes as long as a large `Sum`) and before each butterfly stage;
+  a cancelled token → `OperationCanceledException` via `ThrowIfCancellationRequested`. Checking every sample
+  would slow the loop down; 4096 samples take well under a millisecond, so a cancel still reacts at once.
+  With a token that is not cancelled the result is exactly the same as without a token. `Sin` gets no token
+- `Contracts/ISignalAnalysisService`: `Task<SignalAnalysis> AnalyzeAsync(IReadOnlyList<SineComponent> components,
+  int sampleRate, double duration, CancellationToken cancellationToken)` with
+  `record SignalAnalysis(Signal Signal, AmplitudeSpectrum Spectrum)` in `Contracts/`. Core only declares
+  the contract: the implementation is `SignalAnalysisService` in `RubyGraphCalculator.UI/Services`
 - Input data errors are handled via exceptions (`ArgumentException`, etc.) `RubyGraphCalculator.UI` is responsible for logging them
 - Every new feature must include tests in `RubyGraphCalculator.Core.Tests`
 
