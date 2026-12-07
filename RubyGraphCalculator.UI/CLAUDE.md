@@ -26,6 +26,37 @@
 - Commands — only via custom `RelayCommand`. Do not create new `ICommand` implementations.
 - ViewModel does not access the View and does not reference `ScottPlot` types.
   Data for charts is provided as `double[]` / `double[,]`.
+- `ViewModelBase` also implements `INotifyDataErrorInfo`: SetErrors(propertyName, errors) /
+  ClearErrors(propertyName), HasErrors, ErrorsChanged. Every ViewModel reports input errors this way;
+  the View shows them as red text under the field
+
+## Signal card (`SignalViewModel`)
+- Input fields are text properties (`FrequencyText`, `AmplitudeText`, `PhaseText`): the ViewModel parses them
+  (see "Number input and display") so it can report errors for any text, and the phase shows what was entered
+- A new card is filled with working values: 440 Hz, amplitude 1.0, phase 0°
+- Switching the phase unit converts the entered value to the other unit without normalizing it and shows it
+  with 3 decimals. The exact value is kept separately from the text: switching back without editing restores
+  exactly what the user entered (450° → 7.854 rad → 450°, never 449.999°). Editing the field in the new unit
+  makes the newly entered number the exact value. Switching the unit never starts a recalculation
+- The card removes itself through an `Action<SignalViewModel>` that `MainViewModel` passes to its constructor;
+  the remove button is the card's own `RelayCommand`
+- When the user leaves a field whose value changed and the new value is valid, the card raises
+  `ValueCommitted`; `MainViewModel` subscribes to it to start a recalculation
+- The card number ("Signal 1 … 4") is set by `MainViewModel`; the card only shows it
+- Only finite numbers are numbers: "NaN", "Infinity" and similar texts → "Enter a number". Exponent form (`1e3`) is allowed
+- Default texts are what `ToString(CultureInfo.InvariantCulture)` gives: "440", "1", "0"
+- The phase hint (`PhaseHint`, e.g. "= 90.000°" or "= 1.571 rad") is shown only when the normalized value and the
+  entered value differ after rounding both to 3 decimals; otherwise it is an empty string. Compare rounded values,
+  never raw doubles: a degrees → radians → degrees round trip can turn 90 into 90.00000000000001.
+  Examples: 450 → "= 90.000°"; 90 and -0 → no hint; 360 → "= 0.000°"; -90 → "= 270.000°"
+- Unit conversion is done by `Angle.DegreesToRadians` / `Angle.RadiansToDegrees` (Core), never by multiplying in the UI
+- The phase unit is two `bool` properties for the two radio buttons: `IsPhaseInDegrees` and `IsPhaseInRadians`.
+  Setting one to true sets the other to false. No value converters
+- If the phase field has an error when the unit is switched, the text and the error stay; only the unit changes
+- `ValueCommitted` compares the new value with the last valid value of that field, not with the previous text:
+  440 → 440.0 and 440 → abc → 440 raise nothing (the charts already show 440)
+- `SineComponent? ToComponent()` returns the card's component, or null if the card has errors
+- `Number` has a public setter (set by `MainViewModel`); `Title` is "Signal {Number}" and changes with it
 
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).

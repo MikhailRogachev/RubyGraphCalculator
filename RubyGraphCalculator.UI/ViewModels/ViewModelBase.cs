@@ -1,13 +1,42 @@
+using System.Collections;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace RubyGraphCalculator.UI.ViewModels;
 
-/// <summary>Base class of all ViewModels: change notification for bound properties.</summary>
-public abstract class ViewModelBase : INotifyPropertyChanged
+/// <summary>
+/// Base class of all ViewModels: change notification for bound properties
+/// and input errors per property.
+/// </summary>
+public abstract class ViewModelBase : INotifyPropertyChanged, INotifyDataErrorInfo
 {
+    // Only properties that have errors are stored: an empty list is never kept.
+    private readonly Dictionary<string, List<string>> _errors = [];
+
     /// <inheritdoc />
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <inheritdoc />
+    public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
+
+    /// <inheritdoc />
+    public bool HasErrors => _errors.Count > 0;
+
+    /// <summary>
+    /// Returns the errors of <paramref name="propertyName"/>; an empty sequence if it has none, never null.
+    /// </summary>
+    /// <param name="propertyName">Property name.</param>
+    /// <returns>Error messages of the property.</returns>
+    public IEnumerable GetErrors(string? propertyName)
+    {
+        if (string.IsNullOrEmpty(propertyName) || !_errors.TryGetValue(propertyName, out var errors))
+        {
+            return Array.Empty<string>();
+        }
+
+        // A copy: the caller cannot change the stored errors.
+        return errors.ToArray();
+    }
 
     /// <summary>
     /// Sets <paramref name="field"/> to <paramref name="value"/> and raises <see cref="PropertyChanged"/>
@@ -28,5 +57,38 @@ public abstract class ViewModelBase : INotifyPropertyChanged
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         return true;
+    }
+
+    /// <summary>
+    /// Replaces the errors of <paramref name="propertyName"/> and raises <see cref="ErrorsChanged"/>.
+    /// An empty list works like <see cref="ClearErrors"/>.
+    /// </summary>
+    /// <param name="propertyName">Property name.</param>
+    /// <param name="errors">Error messages to show under the field.</param>
+    protected void SetErrors(string propertyName, IEnumerable<string> errors)
+    {
+        var list = errors.ToList();
+        if (list.Count == 0)
+        {
+            ClearErrors(propertyName);
+            return;
+        }
+
+        // Stored before the event: a binding reads GetErrors when the event arrives.
+        _errors[propertyName] = list;
+        ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(propertyName));
+    }
+
+    /// <summary>
+    /// Removes the errors of <paramref name="propertyName"/> and raises <see cref="ErrorsChanged"/>
+    /// if it had any.
+    /// </summary>
+    /// <param name="propertyName">Property name.</param>
+    protected void ClearErrors(string propertyName)
+    {
+        if (_errors.Remove(propertyName))
+        {
+            ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(propertyName));
+        }
     }
 }
