@@ -12,6 +12,9 @@
 - `FromDegrees` normalizes in degrees first, then converts to radians, so whole-degree angles
   are normalized exactly (e.g. -36000° → 0°, not 359.999...°)
 - `Angle.FromDegrees` and `Angle.FromRadians` throw `ArgumentException` for NaN and infinity
+- `Angle.DegreesToRadians(double)` and `Angle.RadiansToDegrees(double)` are static unit conversions
+  without normalization (450 → 7.853981…; -90 → -1.570796…). The UI uses them when the user switches
+  the phase unit. They return NaN/infinity unchanged and never throw
 - `Trig.Sin` reduces the angle from [0, 2π) to [0, π/2] using symmetry, then evaluates a Taylor series
 - `Trig.Cos` is implemented via `Trig.Sin`: cos x = sin(x + π/2)
 - Core never calls `Math.Sin`, `Math.Cos` or other `Math` trigonometric functions.

@@ -23,7 +23,24 @@ public sealed class ViewModelBaseTests
             get => _name;
             set => LastResult = SetProperty(ref _name, value);
         }
+
+        // SetErrors and ClearErrors are protected: these wrappers let the tests call them.
+        public void ReportErrors(string propertyName, IEnumerable<string> errors) =>
+            SetErrors(propertyName, errors);
+
+        public void RemoveErrors(string propertyName) => ClearErrors(propertyName);
     }
+
+    /// <summary>Collects the property names reported by ErrorsChanged.</summary>
+    private static List<string?> RecordErrorChanges(ViewModelBase viewModel)
+    {
+        var names = new List<string?>();
+        viewModel.ErrorsChanged += (_, e) => names.Add(e.PropertyName);
+        return names;
+    }
+
+    private static List<string> ErrorsOf(ViewModelBase viewModel, string propertyName) =>
+        viewModel.GetErrors(propertyName).Cast<string>().ToList();
 
     /// <summary>Collects the names of the properties reported by PropertyChanged.</summary>
     private static List<string?> RecordChanges(ViewModelBase viewModel)
@@ -151,5 +168,153 @@ public sealed class ViewModelBaseTests
             Assert.That(changes, Is.Empty);
             Assert.That(viewModel.LastResult, Is.False);
         });
+    }
+
+    // Input errors (INotifyDataErrorInfo)
+
+    [Test]
+    public void SetErrors_ReturnsErrorsAndHasErrorsAndRaisesErrorsChanged()
+    {
+        var viewModel = new TestViewModel();
+        var changes = RecordErrorChanges(viewModel);
+
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Amplitude)),
+                Is.EqualTo(new[] { "Enter a number" }));
+            Assert.That(viewModel.HasErrors, Is.True);
+            Assert.That(changes, Is.EqualTo(new[] { nameof(TestViewModel.Amplitude) }));
+        });
+    }
+
+    [Test]
+    public void ClearErrors_PropertyWithErrors_RemovesErrorsAndRaisesErrorsChanged()
+    {
+        var viewModel = new TestViewModel();
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+        var changes = RecordErrorChanges(viewModel);
+
+        viewModel.RemoveErrors(nameof(TestViewModel.Amplitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Amplitude)), Is.Empty);
+            Assert.That(viewModel.HasErrors, Is.False);
+            Assert.That(changes, Is.EqualTo(new[] { nameof(TestViewModel.Amplitude) }));
+        });
+    }
+
+    [Test]
+    public void ClearErrors_PropertyWithoutErrors_DoesNotRaiseErrorsChanged()
+    {
+        var viewModel = new TestViewModel();
+        var changes = RecordErrorChanges(viewModel);
+
+        viewModel.RemoveErrors(nameof(TestViewModel.Amplitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(changes, Is.Empty);
+            Assert.That(viewModel.HasErrors, Is.False);
+        });
+    }
+
+    [Test]
+    public void ClearErrors_OneOfTwoProperties_KeepsErrorsOfTheOther()
+    {
+        var viewModel = new TestViewModel();
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+        viewModel.ReportErrors(nameof(TestViewModel.Name), ["Name is required"]);
+
+        viewModel.RemoveErrors(nameof(TestViewModel.Amplitude));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Amplitude)), Is.Empty);
+            Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Name)),
+                Is.EqualTo(new[] { "Name is required" }));
+            Assert.That(viewModel.HasErrors, Is.True);
+        });
+    }
+
+    [Test]
+    public void SetErrors_EmptyList_BehavesLikeClearErrors()
+    {
+        var viewModel = new TestViewModel();
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+        var changes = RecordErrorChanges(viewModel);
+
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), []);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Amplitude)), Is.Empty);
+            Assert.That(viewModel.HasErrors, Is.False);
+            Assert.That(changes, Is.EqualTo(new[] { nameof(TestViewModel.Amplitude) }));
+        });
+    }
+
+    [Test]
+    public void SetErrors_EmptyListForPropertyWithoutErrors_DoesNotRaiseErrorsChanged()
+    {
+        var viewModel = new TestViewModel();
+        var changes = RecordErrorChanges(viewModel);
+
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), []);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(changes, Is.Empty);
+            Assert.That(viewModel.HasErrors, Is.False);
+        });
+    }
+
+    [Test]
+    public void GetErrors_PropertyWithoutErrors_ReturnsEmptyNotNull()
+    {
+        var viewModel = new TestViewModel();
+
+        var errors = viewModel.GetErrors(nameof(TestViewModel.Amplitude));
+
+        Assert.That(errors, Is.Not.Null.And.Empty);
+    }
+
+    // A binding reads GetErrors when ErrorsChanged arrives, so the errors must be stored before that.
+    [Test]
+    public void SetErrors_ErrorsChangedHandler_SeesNewErrors()
+    {
+        var viewModel = new TestViewModel();
+        var seen = new List<string>();
+        viewModel.ErrorsChanged += (_, e) => seen = ErrorsOf(viewModel, e.PropertyName!);
+
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+
+        Assert.That(seen, Is.EqualTo(new[] { "Enter a number" }));
+    }
+
+    [Test]
+    public void SetErrors_SecondCallForSameProperty_ReplacesErrors()
+    {
+        var viewModel = new TestViewModel();
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Use a dot as the decimal separator"]);
+
+        Assert.That(ErrorsOf(viewModel, nameof(TestViewModel.Amplitude)),
+            Is.EqualTo(new[] { "Use a dot as the decimal separator" }));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    public void GetErrors_NullOrEmptyPropertyName_ReturnsEmptyNotNull(string? propertyName)
+    {
+        var viewModel = new TestViewModel();
+        viewModel.ReportErrors(nameof(TestViewModel.Amplitude), ["Enter a number"]);
+
+        var errors = viewModel.GetErrors(propertyName);
+
+        Assert.That(errors, Is.Not.Null.And.Empty);
     }
 }
