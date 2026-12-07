@@ -22,9 +22,6 @@ public sealed class SignalViewModel : ViewModelBase
     private const double DefaultAmplitude = 1.0;
     private const double DefaultPhaseDegrees = 0.0;
 
-    private const string CommaError = "Use a dot as the decimal separator";
-    private const string NotANumberError = "Enter a number";
-
     private readonly Action<SignalViewModel> _remove;
 
     private int _number;
@@ -47,13 +44,14 @@ public sealed class SignalViewModel : ViewModelBase
 
     /// <summary>Creates a card with the working values 440 Hz, amplitude 1 and phase 0°.</summary>
     /// <param name="remove">Called with this card when the user removes it.</param>
+    /// <param name="canRemove">Whether the card can be removed now; null → always.</param>
     /// <exception cref="ArgumentNullException"><paramref name="remove"/> is null.</exception>
-    public SignalViewModel(Action<SignalViewModel> remove)
+    public SignalViewModel(Action<SignalViewModel> remove, Func<bool>? canRemove = null)
     {
         ArgumentNullException.ThrowIfNull(remove);
 
         _remove = remove;
-        RemoveCommand = new RelayCommand(() => _remove(this));
+        RemoveCommand = new RelayCommand(() => _remove(this), canRemove);
 
         _frequencyText = DefaultFrequency.ToString(CultureInfo.InvariantCulture);
         _amplitudeText = DefaultAmplitude.ToString(CultureInfo.InvariantCulture);
@@ -89,7 +87,7 @@ public sealed class SignalViewModel : ViewModelBase
         get => _frequencyText;
         set
         {
-            var text = SetText(ref _frequencyText, value);
+            var text = SetInputText(ref _frequencyText, value);
             if (TryReadValue(text, SignalValidator.CheckFrequency, out var frequency) && frequency != _frequency)
             {
                 _frequency = frequency;
@@ -104,7 +102,7 @@ public sealed class SignalViewModel : ViewModelBase
         get => _amplitudeText;
         set
         {
-            var text = SetText(ref _amplitudeText, value);
+            var text = SetInputText(ref _amplitudeText, value);
             if (TryReadValue(text, SignalValidator.CheckAmplitude, out var amplitude) && amplitude != _amplitude)
             {
                 _amplitude = amplitude;
@@ -119,7 +117,7 @@ public sealed class SignalViewModel : ViewModelBase
         get => _phaseText;
         set
         {
-            var text = SetText(ref _phaseText, value);
+            var text = SetInputText(ref _phaseText, value);
 
             // Any finite angle is allowed: there is no range check.
             if (TryReadValue(text, check: null, out var phase))
@@ -200,24 +198,8 @@ public sealed class SignalViewModel : ViewModelBase
         HasErrors ? null : new SineComponent(_frequency, _amplitude, PhaseAngle);
 
     /// <summary>
-    /// Stores the text the View sent; an empty field becomes "0". Raises PropertyChanged also when the stored
-    /// text equals the old one but differs from what the View sent, so the text box shows "0".
-    /// </summary>
-    /// <returns>The stored text.</returns>
-    private string SetText(ref string field, string? value, [CallerMemberName] string? propertyName = null)
-    {
-        var text = string.IsNullOrWhiteSpace(value) ? "0" : value;
-
-        if (!SetProperty(ref field, text, propertyName) && text != value)
-        {
-            OnPropertyChanged(propertyName);
-        }
-
-        return text;
-    }
-
-    /// <summary>
-    /// Step 1: the text must be a finite number. Step 2: <paramref name="check"/> (Core) must accept it.
+    /// Step 1 (<see cref="NumberInput"/>): the text must be a finite number.
+    /// Step 2: <paramref name="check"/> (Core) must accept it; the message comes from <see cref="RangeErrorMessages"/>.
     /// Reports the error of <paramref name="propertyName"/> or clears it.
     /// </summary>
     /// <returns>True if the value is valid.</returns>
@@ -227,14 +209,14 @@ public sealed class SignalViewModel : ViewModelBase
         out double value,
         [CallerMemberName] string propertyName = "")
     {
-        var error = ParseNumber(text, out value);
+        NumberInput.TryParseNumber(text, out value, out var error);
 
         if (error is null && check is not null)
         {
             var result = check(value);
             if (!result.IsValid)
             {
-                error = FormatRangeError(result);
+                error = RangeErrorMessages.Format(result);
             }
         }
 
@@ -247,32 +229,6 @@ public sealed class SignalViewModel : ViewModelBase
         ClearErrors(propertyName);
         return true;
     }
-
-    /// <returns>The input error, or null if <paramref name="text"/> is a finite number.</returns>
-    private static string? ParseNumber(string text, out double value)
-    {
-        if (text.Contains(','))
-        {
-            value = 0;
-            return CommaError;
-        }
-
-        // Float: sign, decimal point, exponent and surrounding white space; no thousands separators.
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value))
-        {
-            return null;
-        }
-
-        value = 0;
-        return NotANumberError;
-    }
-
-    private static string FormatRangeError(LimitCheck check) => check.Quantity switch
-    {
-        SignalQuantity.Frequency => Invariant($"Frequency must be between {check.Min} and {check.Max} Hz"),
-        SignalQuantity.Amplitude => Invariant($"Amplitude must be between {check.Min} and {check.Max}"),
-        _ => throw new ArgumentOutOfRangeException(nameof(check), check.Quantity, "Not a signal card value."),
-    };
 
     /// <summary>
     /// Changes the phase unit. Setting the unit that is already selected does nothing, so the radio buttons
@@ -305,8 +261,6 @@ public sealed class SignalViewModel : ViewModelBase
         toRadians ? Angle.DegreesToRadians(value) : Angle.RadiansToDegrees(value);
 
     private static double Round3(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
-
-    private bool HasErrorsFor(string propertyName) => GetErrors(propertyName).Cast<object>().Any();
 
     private void OnValueCommitted() => ValueCommitted?.Invoke(this, EventArgs.Empty);
 }

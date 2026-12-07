@@ -3,7 +3,10 @@
 - One test class per ViewModel: `MainViewModel` → `MainViewModelTests`
 - Use Assert.That(...) only, not ClassicAssert
 - Test ViewModels only, not WPF windows (no UI automation)
-- Mock interfaces with Moq (Core interfaces, Serilog.ILogger), not concrete classes
+- Mock interfaces with Moq (Core interfaces), not concrete classes
+- Logging is checked with a real Serilog logger and a test sink (`LoggerConfiguration().WriteTo.Sink(sink)`,
+  the sink is an `ILogEventSink` that collects `LogEvent`s), not with Moq: `ILogger` has dozens of overloads,
+  and a Moq setup would tie the test to the one overload the code happens to call
 
 - Folder structure mirrors `RubyGraphCalculator.UI`: tests for `ViewModels/MainViewModel.cs` go to `ViewModels/MainViewModelTests.cs`,
   namespace `RubyGraphCalculator.UI.Tests.ViewModels`

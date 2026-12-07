@@ -1,6 +1,9 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using RubyGraphCalculator.UI.Services;
+using RubyGraphCalculator.UI.ViewModels;
+using RubyGraphCalculator.UI.Views;
 using Serilog;
 using Serilog.Events;
 
@@ -13,7 +16,10 @@ public partial class App : Application
 {
     private const int RetainedLogFiles = 7;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// The composition root (there is no StartupUri): configures Serilog, then creates the calculation service,
+    /// the main ViewModel and the main window, and shows the window. No DI container.
+    /// </summary>
     protected override void OnStartup(StartupEventArgs e)
     {
         ConfigureLogging();
@@ -24,6 +30,11 @@ public partial class App : Application
         Log.Information("Application started");
 
         base.OnStartup(e);
+
+        var service = new SignalAnalysisService();
+        var viewModel = new MainViewModel(service, Log.ForContext<MainViewModel>());
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
     }
 
     /// <inheritdoc />
