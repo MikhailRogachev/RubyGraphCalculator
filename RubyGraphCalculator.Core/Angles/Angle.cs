@@ -44,6 +44,18 @@ public sealed class Angle
         return new Angle(WrapToFullTurn(radians, FullTurnRadians));
     }
 
+    /// <summary>
+    /// Converts a value in degrees to radians without normalizing it (450 → 7.853981…, -90 → -1.570796…).
+    /// NaN and infinity are returned unchanged; never throws.
+    /// </summary>
+    public static double DegreesToRadians(double degrees) => degrees * RadiansPerDegree;
+
+    /// <summary>
+    /// Converts a value in radians to degrees without normalizing it.
+    /// NaN and infinity are returned unchanged; never throws.
+    /// </summary>
+    public static double RadiansToDegrees(double radians) => radians * DegreesPerRadian;
+
     private static void EnsureFinite(double value, string paramName)
     {
         if (!double.IsFinite(value))

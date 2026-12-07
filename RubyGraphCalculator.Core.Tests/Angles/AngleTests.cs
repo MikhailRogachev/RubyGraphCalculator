@@ -160,4 +160,80 @@ public sealed class AngleTests
     {
         Assert.That(() => Angle.FromRadians(radians), Throws.InstanceOf<ArgumentException>());
     }
+
+    // Unit conversion without normalization
+
+    [Test]
+    public void DegreesToRadians_450_ReturnsRadiansWithoutNormalization()
+    {
+        var radians = Angle.DegreesToRadians(450.0);
+
+        Assert.That(radians, Is.EqualTo(7.853981633974483).Within(Tolerance));
+    }
+
+    [Test]
+    public void DegreesToRadians_Negative_ReturnsNegativeRadians()
+    {
+        var radians = Angle.DegreesToRadians(-90.0);
+
+        Assert.That(radians, Is.EqualTo(-1.5707963267948966).Within(Tolerance));
+    }
+
+    [Test]
+    public void RadiansToDegrees_MoreThanFullTurn_ReturnsDegreesWithoutNormalization()
+    {
+        var degrees = Angle.RadiansToDegrees(7.853981633974483);
+
+        Assert.That(degrees, Is.EqualTo(450.0).Within(Tolerance));
+    }
+
+    [Test]
+    public void RadiansToDegrees_Negative_ReturnsNegativeDegrees()
+    {
+        var degrees = Angle.RadiansToDegrees(-1.5707963267948966);
+
+        Assert.That(degrees, Is.EqualTo(-90.0).Within(Tolerance));
+    }
+
+    [Test]
+    public void DegreesToRadians_ThenRadiansToDegrees_RoundTripsTo450()
+    {
+        var degrees = Angle.RadiansToDegrees(Angle.DegreesToRadians(450.0));
+
+        Assert.That(degrees, Is.EqualTo(450.0).Within(RoundTripTolerance));
+    }
+
+    [Test]
+    public void DegreesToRadians_NaN_ReturnsNaN()
+    {
+        var radians = Angle.DegreesToRadians(double.NaN);
+
+        Assert.That(radians, Is.NaN);
+    }
+
+    [Test]
+    public void RadiansToDegrees_NaN_ReturnsNaN()
+    {
+        var degrees = Angle.RadiansToDegrees(double.NaN);
+
+        Assert.That(degrees, Is.NaN);
+    }
+
+    [TestCase(double.PositiveInfinity, double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity, double.NegativeInfinity)]
+    public void DegreesToRadians_Infinity_ReturnsSameInfinity(double degrees, double expectedRadians)
+    {
+        var radians = Angle.DegreesToRadians(degrees);
+
+        Assert.That(radians, Is.EqualTo(expectedRadians));
+    }
+
+    [TestCase(double.PositiveInfinity, double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity, double.NegativeInfinity)]
+    public void RadiansToDegrees_Infinity_ReturnsSameInfinity(double radians, double expectedDegrees)
+    {
+        var degrees = Angle.RadiansToDegrees(radians);
+
+        Assert.That(degrees, Is.EqualTo(expectedDegrees));
+    }
 }

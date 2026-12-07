@@ -55,9 +55,17 @@ public abstract class ViewModelBase : INotifyPropertyChanged, INotifyDataErrorIn
 
         // Stored before the event: a binding reads the property when the event arrives.
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        OnPropertyChanged(propertyName);
         return true;
     }
+
+    /// <summary>
+    /// Raises <see cref="PropertyChanged"/> for <paramref name="propertyName"/>: for computed properties,
+    /// and when a setter stores a different value than the View sent.
+    /// </summary>
+    /// <param name="propertyName">Property name; filled in by the compiler.</param>
+    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     /// <summary>
     /// Replaces the errors of <paramref name="propertyName"/> and raises <see cref="ErrorsChanged"/>.
