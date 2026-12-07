@@ -10,17 +10,23 @@ public static class Fft
 {
     private const int MinLength = 2;
 
+    // Checking the token on every factor would slow the loop down; 4096 factors take well under a millisecond.
+    private const int CancellationCheckInterval = 4096;
+
     /// <summary>
     /// Computes the one-sided amplitude spectrum of <paramref name="values"/>. A signal of length N that is
     /// not a power of two is zero-padded to the next power of two M; the spectrum has M / 2 + 1 points.
     /// </summary>
     /// <param name="values">Signal values; at least 2, all finite. The array is not modified.</param>
     /// <param name="sampleRate">Sample rate in Hz, from 1 000 to 192 000.</param>
+    /// <param name="cancellationToken">Cancels the transform. Arguments are validated first.</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="values"/> is null, has fewer than 2 elements, or contains NaN or infinity,
     /// or <paramref name="sampleRate"/> is outside its range.
     /// </exception>
-    public static AmplitudeSpectrum Compute(double[] values, int sampleRate)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static AmplitudeSpectrum Compute(
+        double[] values, int sampleRate, CancellationToken cancellationToken = default)
     {
         Validate(values, sampleRate);
 
@@ -31,7 +37,7 @@ public static class Fft
         var imaginary = new double[paddedLength];
         values.CopyTo(real, 0);
 
-        Transform(real, imaginary);
+        Transform(real, imaginary, cancellationToken);
 
         return ToAmplitudeSpectrum(real, imaginary, values.Length, sampleRate);
     }
@@ -60,17 +66,20 @@ public static class Fft
 
     /// <summary>
     /// Iterative in-place radix-2 Cooley–Tukey transform. The array length must be a power of two.
+    /// The token is checked every 4096 twiddle factors and before each butterfly stage.
     /// </summary>
-    private static void Transform(double[] real, double[] imaginary)
+    private static void Transform(double[] real, double[] imaginary, CancellationToken cancellationToken)
     {
         var length = real.Length;
-        var (twiddleReal, twiddleImaginary) = CreateTwiddleFactors(length);
+        var (twiddleReal, twiddleImaginary) = CreateTwiddleFactors(length, cancellationToken);
 
         PermuteBitReversed(real, imaginary);
 
         // Each stage merges pairs of transforms of size half into transforms of size 2 · half.
         for (var half = 1; half < length; half *= 2)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // e^(−2πij/(2·half)) = e^(−2πi·(j·stride)/length): one table serves all stages.
             var stride = length / (2 * half);
 
@@ -100,13 +109,19 @@ public static class Fft
     /// Every factor is computed directly from k. Multiplying the previous factor by a constant
     /// would accumulate rounding errors over millions of points.
     /// </remarks>
-    private static (double[] Real, double[] Imaginary) CreateTwiddleFactors(int length)
+    private static (double[] Real, double[] Imaginary) CreateTwiddleFactors(
+        int length, CancellationToken cancellationToken)
     {
         var real = new double[length / 2];
         var imaginary = new double[length / 2];
 
         for (var k = 0; k < real.Length; k++)
         {
+            if (k % CancellationCheckInterval == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var angle = Angle.FromRadians(Math.Tau * k / length);
 
             real[k] = Trig.Cos(angle);

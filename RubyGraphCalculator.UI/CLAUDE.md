@@ -60,6 +60,14 @@
 - `SineComponent? ToComponent()` returns the card's component, or null if the card has errors
 - `Number` has a public setter (set by `MainViewModel`); `Title` is "Signal {Number}" and changes with it
 
+## Calculation service (`Services/SignalAnalysisService`)
+- Implements `ISignalAnalysisService` from `RubyGraphCalculator.Core/Contracts`. It calculates nothing itself:
+  it calls `SignalGenerator.Sum`, then `Fft.Compute` on the sum, and returns `SignalAnalysis`
+- The work runs on a background thread: `AnalyzeAsync` wraps it in `Task.Run` and passes the token on to
+  `Sum` and `Fft.Compute`. ViewModels never call `Task.Run` and never create threads: they `await` the service,
+  so the result comes back on the UI thread
+- Tests of `SignalAnalysisService` use the real Core (no mocks). `MainViewModel` tests mock `ISignalAnalysisService` with Moq
+
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).
   Code-behind is not used for charts.
