@@ -95,7 +95,20 @@
   One property, so both charts always show the same calculation
 - `StatusText`: "Ready" (also at start and after a cancel), "Calculating…" while it runs, "Calculation failed"
   after an error until the next calculation starts
-- Not in this step: Nyquist warnings, status bar details, session, closing dialogs
+- `IReadOnlyList<string> NyquistWarnings`: one line per card whose frequency is above Nyquist
+  (`Aliasing.IsAboveNyquist`, `Aliasing.ApparentFrequency` from Core; the UI calculates nothing):
+  "Signal 3: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing)."
+  Recomputed at once after every event that can start a calculation (card commit, sample rate commit, add, remove)
+  and when a card's errors change (`ErrorsChanged`), not after the calculation. Without `ErrorsChanged` a warning
+  would stay while the field shows an error, and would not come back when the field is fixed to its last valid value
+  (that raises no `ValueCommitted`). Only cards without errors and the last valid sample rate are used; the current card
+  numbers are used. The property is replaced by a new list each time and raises PropertyChanged
+- Numbers in messages for the user are formatted with `0.###` and `CultureInfo.InvariantCulture`:
+  6000, 22050.5, 3999.5 (no trailing zeros, no thousands separators)
+- Status bar: `SampleCountText` ("Samples: 10000") and `SpectrumStepText` ("Spectrum step: 0.61 Hz") are taken
+  from `Charts` (the shown calculation, not the input fields): the length of `SumValues` and
+  `SpectrumFrequencies[1]`. Both are "" while `Charts` is null, and change together with `Charts`
+- Not in this step: session, "session changed" in the status bar, closing dialogs
 
 ## Calculation service (`Services/SignalAnalysisService`)
 - Implements `ISignalAnalysisService` from `RubyGraphCalculator.Core/Contracts`. It calculates nothing itself:
