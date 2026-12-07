@@ -55,6 +55,8 @@
 - If the phase field has an error when the unit is switched, the text and the error stay; only the unit changes
 - `ValueCommitted` compares the new value with the last valid value of that field, not with the previous text:
   440 → 440.0 and 440 → abc → 440 raise nothing (the charts already show 440)
+- For the phase, `ValueCommitted` compares the normalized angle: 0 → 360 or 90° → 450° raise nothing
+  (the charts do not change). While the phase field has an error, `PhaseHint` is empty
 - `SineComponent? ToComponent()` returns the card's component, or null if the card has errors
 - `Number` has a public setter (set by `MainViewModel`); `Title` is "Signal {Number}" and changes with it
 
