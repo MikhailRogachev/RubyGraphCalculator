@@ -2,8 +2,10 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using RubyGraphCalculator.Core.Contracts;
 using RubyGraphCalculator.Core.Signals;
+using RubyGraphCalculator.Core.Spectrum;
 using RubyGraphCalculator.UI.Commands;
 using Serilog;
+using static System.FormattableString;
 
 namespace RubyGraphCalculator.UI.ViewModels;
 
@@ -24,6 +26,9 @@ public sealed class MainViewModel : ViewModelBase
     private const string CalculatingStatus = "Calculating…";
     private const string FailedStatus = "Calculation failed";
 
+    // Numbers in messages for the user: no trailing zeros, no thousands separators (22050.5, not 22,050.50).
+    private const string MessageNumberFormat = "0.###";
+
     private readonly ISignalAnalysisService _service;
     private readonly ILogger _logger;
 
@@ -37,12 +42,10 @@ public sealed class MainViewModel : ViewModelBase
     private bool _isCalculating;
     private string _statusText = ReadyStatus;
     private ChartData? _charts;
+    private IReadOnlyList<string> _nyquistWarnings = Array.Empty<string>();
 
     // Set only while a calculation runs.
     private CancellationTokenSource? _cancellation;
-
-    // The running calculation. It never fails (every exception is handled inside), so it is never left unobserved.
-    private Task _calculation = Task.CompletedTask;
 
     /// <summary>Creates the main window ViewModel with no cards.</summary>
     /// <param name="service">Calculates the sum of the signals and its spectrum.</param>
@@ -137,8 +140,37 @@ public sealed class MainViewModel : ViewModelBase
     public ChartData? Charts
     {
         get => _charts;
-        private set => SetProperty(ref _charts, value);
+        private set
+        {
+            // The status bar texts are taken from the charts, so they change together.
+            if (SetProperty(ref _charts, value))
+            {
+                OnPropertyChanged(nameof(SampleCountText));
+                OnPropertyChanged(nameof(SpectrumStepText));
+            }
+        }
     }
+
+    /// <summary>
+    /// One line per card whose frequency is above the Nyquist frequency of the last valid sample rate.
+    /// Replaced by a new list each time it is recomputed.
+    /// </summary>
+    public IReadOnlyList<string> NyquistWarnings
+    {
+        get => _nyquistWarnings;
+        private set => SetProperty(ref _nyquistWarnings, value);
+    }
+
+    /// <summary>"Samples: N" for the shown charts; "" while <see cref="Charts"/> is null.</summary>
+    public string SampleCountText =>
+        Charts is null ? string.Empty : Invariant($"Samples: {Charts.SumValues.Length}");
+
+    /// <summary>"Spectrum step: X Hz" for the shown charts; "" while <see cref="Charts"/> is null.</summary>
+    /// <remarks>The step is the frequency of the second spectrum point (the first one is 0 Hz).</remarks>
+    public string SpectrumStepText =>
+        Charts is null || Charts.SpectrumFrequencies.Length < 2
+            ? string.Empty
+            : $"Spectrum step: {FormatNumber(Charts.SpectrumFrequencies[1])} Hz";
 
     /// <summary>Sets or clears the error of the calling property.</summary>
     /// <returns>True if there is no error.</returns>
@@ -163,6 +195,7 @@ public sealed class MainViewModel : ViewModelBase
 
         var card = new SignalViewModel(RemoveSignal, () => !IsCalculating);
         card.ValueCommitted += OnCardValueCommitted;
+        card.ErrorsChanged += OnCardErrorsChanged;
         Signals.Add(card);
 
         OnSignalsChanged();
@@ -176,6 +209,7 @@ public sealed class MainViewModel : ViewModelBase
         }
 
         card.ValueCommitted -= OnCardValueCommitted;
+        card.ErrorsChanged -= OnCardErrorsChanged;
 
         OnSignalsChanged();
     }
@@ -193,12 +227,47 @@ public sealed class MainViewModel : ViewModelBase
 
     private void OnCardValueCommitted(object? sender, EventArgs e) => RequestCalculation();
 
+    // A field fixed to its last valid value raises no ValueCommitted: without this, its warning would not come back.
+    private void OnCardErrorsChanged(object? sender, System.ComponentModel.DataErrorsChangedEventArgs e) =>
+        UpdateNyquistWarnings();
+
+    /// <summary>
+    /// Recomputes the Nyquist warnings at once, without waiting for the calculation: cards with errors are skipped,
+    /// the last valid sample rate and the current card numbers are used. Always a new list.
+    /// </summary>
+    private void UpdateNyquistWarnings()
+    {
+        var warnings = new List<string>();
+
+        foreach (var card in Signals)
+        {
+            var component = card.ToComponent();
+            if (component is null || !Aliasing.IsAboveNyquist(component.Frequency, _sampleRate))
+            {
+                continue;
+            }
+
+            var apparent = Aliasing.ApparentFrequency(component.Frequency, _sampleRate);
+            warnings.Add(
+                $"Signal {card.Number}: {FormatNumber(component.Frequency)} Hz is above the Nyquist frequency " +
+                $"({FormatNumber(_sampleRate / 2.0)} Hz). In the spectrum it appears at {FormatNumber(apparent)} Hz (aliasing).");
+        }
+
+        NyquistWarnings = warnings.AsReadOnly();
+    }
+
+    private static string FormatNumber(double value) =>
+        value.ToString(MessageNumberFormat, CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Starts a calculation if there is at least one card and no field has an error.
     /// With no cards the charts are cleared; with an error the charts keep the last valid result.
     /// </summary>
     private void RequestCalculation()
     {
+        // Every event that can start a calculation also changes what the warnings depend on.
+        UpdateNyquistWarnings();
+
         if (Signals.Count == 0)
         {
             Charts = null;
@@ -214,7 +283,8 @@ public sealed class MainViewModel : ViewModelBase
         // A snapshot: the service never sees the live collection.
         var components = Signals.Select(card => card.ToComponent()!).ToArray();
 
-        _calculation = StartCalculation(components, _sampleRate, _duration);
+        // The task is discarded on purpose: StartCalculation handles every exception itself, so it never faults.
+        _ = StartCalculation(components, _sampleRate, _duration);
     }
 
     /// <summary>Runs one calculation. Never throws: every exception is handled and logged here.</summary>

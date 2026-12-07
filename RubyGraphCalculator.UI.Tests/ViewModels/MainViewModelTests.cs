@@ -961,4 +961,444 @@ public sealed class MainViewModelTests
             Assert.That(_calls, Has.Count.EqualTo(1));
         });
     }
+
+    // ===== Nyquist warnings =====
+
+    private const string Card1At6000 =
+        "Signal 1: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing).";
+
+    [Test]
+    public void NewViewModel_NoNyquistWarnings()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    // 5000 Hz is exactly the Nyquist frequency at 10000 Hz: no warning.
+    [TestCase("440")]
+    [TestCase("4999")]
+    [TestCase("5000")]
+    public void NyquistWarnings_FrequencyAtOrBelowNyquist_Empty(string frequency)
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+
+        card.FrequencyText = frequency;
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    [Test]
+    public void NyquistWarnings_CardCommitAboveNyquist_ShowsExactMessage()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+
+        card.FrequencyText = "6000";
+
+        Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1At6000 }));
+    }
+
+    [Test]
+    public void NyquistWarnings_SampleRateCommit_ShowsWarning()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "3000";
+        Assert.That(viewModel.NyquistWarnings, Is.Empty, "precondition");
+
+        viewModel.SampleRateText = "5000";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                "Signal 1: 3000 Hz is above the Nyquist frequency (2500 Hz). In the spectrum it appears at 2000 Hz (aliasing).",
+            }));
+    }
+
+    // Warnings follow the card's errors at once (ErrorsChanged), not only the events that start a calculation.
+
+    [Test]
+    public void NyquistWarnings_FrequencyBecomesInvalid_DisappearAtOnce()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+
+        card.FrequencyText = "abc";
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    // Fixing the field to its last valid value raises no ValueCommitted: only ErrorsChanged brings the warning back.
+    [Test]
+    public void NyquistWarnings_FrequencyFixedToLastValidValue_ComeBackAtOnce()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+        card.FrequencyText = "abc";
+        var commits = 0;
+        card.ValueCommitted += (_, _) => commits++;
+
+        card.FrequencyText = "6000";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(commits, Is.EqualTo(0), "precondition: no ValueCommitted");
+            Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1At6000 }));
+        });
+    }
+
+    [Test]
+    public void NyquistWarnings_FrequencyFixedToNewValue_ShowNewValue()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+        card.FrequencyText = "abc";
+
+        card.FrequencyText = "7000";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                "Signal 1: 7000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 3000 Hz (aliasing).",
+            }));
+    }
+
+    [Test]
+    public void NyquistWarnings_AmplitudeErrorAndFix_RemoveAndRestoreWarning()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+
+        card.AmplitudeText = "10";
+        var withError = viewModel.NyquistWarnings;
+        card.AmplitudeText = "1";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withError, Is.Empty);
+            Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1At6000 }));
+        });
+    }
+
+    [Test]
+    public void NyquistWarnings_SampleRateGoesUp_Disappear()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+
+        viewModel.SampleRateText = "20000";
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    [Test]
+    public void NyquistWarnings_CardRemoved_Disappear()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+
+        card.RemoveCommand.Execute(null);
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    [Test]
+    public void NyquistWarnings_AfterRemoval_UseNewCardNumbers()
+    {
+        var viewModel = CreateViewModel();
+        var first = AddCard(viewModel);
+        AddCard(viewModel);
+        var third = AddCard(viewModel);
+        third.FrequencyText = "6000";
+
+        first.RemoveCommand.Execute(null);
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                "Signal 2: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing).",
+            }));
+    }
+
+    [Test]
+    public void NyquistWarnings_SeveralCards_OneLinePerCardInOrder()
+    {
+        var viewModel = CreateViewModel();
+        var first = AddCard(viewModel);
+        AddCard(viewModel);
+        var third = AddCard(viewModel);
+        first.FrequencyText = "6000";
+
+        third.FrequencyText = "12000";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                Card1At6000,
+                "Signal 3: 12000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 2000 Hz (aliasing).",
+            }));
+    }
+
+    [Test]
+    public void NyquistWarnings_CardWithError_NoWarning()
+    {
+        var viewModel = CreateViewModel();
+        var first = AddCard(viewModel);
+        var second = AddCard(viewModel);
+        first.FrequencyText = "6000";
+        first.FrequencyText = "abc";
+
+        second.FrequencyText = "1000";
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    // The calculation is blocked by the sample rate error, but the warnings are recomputed
+    // with the last valid sample rate (10000 Hz).
+    [Test]
+    public void NyquistWarnings_InvalidSampleRate_UseLastValidSampleRate()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+        viewModel.SampleRateText = "999";
+
+        card.FrequencyText = "7000";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                viewModel.NyquistWarnings,
+                Is.EqualTo(new[]
+                {
+                    "Signal 1: 7000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 3000 Hz (aliasing).",
+                }));
+            Assert.That(_calls, Has.Count.EqualTo(2), "the calculation is still blocked");
+        });
+    }
+
+    [Test]
+    public void NyquistWarnings_InvalidSampleRate_KeepWarnings()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+
+        viewModel.SampleRateText = "999";
+
+        Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1At6000 }));
+    }
+
+    [Test]
+    public void NyquistWarnings_ChangeAtOnceWhileCalculationIsPending()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        PendNextCalculation();
+
+        card.FrequencyText = "6000";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsCalculating, Is.True, "precondition");
+            Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1At6000 }));
+        });
+    }
+
+    [Test]
+    public void NyquistWarnings_Change_RaisesPropertyChanged()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        card.FrequencyText = "6000";
+
+        Assert.That(changed, Does.Contain(nameof(MainViewModel.NyquistWarnings)));
+    }
+
+    [Test]
+    public void NyquistWarnings_Recomputed_NewListEachTime()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "6000";
+        var before = viewModel.NyquistWarnings;
+
+        card.FrequencyText = "7000";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.NyquistWarnings, Is.Not.SameAs(before));
+            Assert.That(before, Is.EqualTo(new[] { Card1At6000 }), "the old list is not changed");
+        });
+    }
+
+    // Numbers use "0.###" with the invariant culture: no trailing zeros, no thousands separators.
+    [Test]
+    public void NyquistWarnings_OddSampleRate_FormatsNyquistWithoutTrailingZeros()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "30000";
+
+        viewModel.SampleRateText = "44101";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                "Signal 1: 30000 Hz is above the Nyquist frequency (22050.5 Hz). In the spectrum it appears at 14101 Hz (aliasing).",
+            }));
+    }
+
+    [TestCase(
+        "6000.5",
+        "Signal 1: 6000.5 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 3999.5 Hz (aliasing).")]
+    [TestCase(
+        "6000.25",
+        "Signal 1: 6000.25 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 3999.75 Hz (aliasing).")]
+    [TestCase(
+        "6000.12345",
+        "Signal 1: 6000.123 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 3999.877 Hz (aliasing).")]
+    public void NyquistWarnings_FractionalFrequency_FormatsWithUpToThreeDecimals(string frequency, string expected)
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+
+        card.FrequencyText = frequency;
+
+        Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { expected }));
+    }
+
+    // ===== Status bar =====
+
+    /// <summary>10000 samples; spectrum step 10000 / 16384 = 0.6103515625 Hz.</summary>
+    private static SignalAnalysis CreateStatusBarAnalysis() =>
+        new(
+            new Signal(new double[10000], new double[10000]),
+            new AmplitudeSpectrum([0.0, 0.6103515625, 1.220703125], [0.0, 0.0, 0.0], 5000.0));
+
+    [Test]
+    public void StatusBar_NoCharts_Empty()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleCountText, Is.EqualTo(string.Empty));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo(string.Empty));
+        });
+    }
+
+    [Test]
+    public void StatusBar_AfterCalculation_ShowsSampleCountAndSpectrumStep()
+    {
+        var viewModel = CreateViewModel();
+        var pending = PendNextCalculation();
+        AddCard(viewModel);
+
+        pending.SetResult(CreateStatusBarAnalysis());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleCountText, Is.EqualTo("Samples: 10000"));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo("Spectrum step: 0.61 Hz"));
+        });
+    }
+
+    [Test]
+    public void StatusBar_WholeSpectrumStep_HasNoDecimals()
+    {
+        var viewModel = CreateViewModel();
+
+        AddCard(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleCountText, Is.EqualTo("Samples: 3"));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo("Spectrum step: 2500 Hz"));
+        });
+    }
+
+    [Test]
+    public void StatusBar_ChartsClearedByRemovingLastCard_Empty()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        Assert.That(viewModel.SampleCountText, Is.Not.Empty, "precondition");
+
+        card.RemoveCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleCountText, Is.EqualTo(string.Empty));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo(string.Empty));
+        });
+    }
+
+    [Test]
+    public void StatusBar_ChartsClearedByCancel_Empty()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        var pending = PendNextCalculation();
+        card.FrequencyText = "1000";
+        var token = _calls[^1].Token;
+        viewModel.CancelCalculationCommand.Execute(null);
+
+        pending.SetCanceled(token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleCountText, Is.EqualTo(string.Empty));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo(string.Empty));
+        });
+    }
+
+    [Test]
+    public void StatusBar_WhileNewCalculationIsPending_KeepsOldValues()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        PendNextCalculation();
+
+        card.FrequencyText = "1000";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsCalculating, Is.True, "precondition");
+            Assert.That(viewModel.SampleCountText, Is.EqualTo("Samples: 3"));
+            Assert.That(viewModel.SpectrumStepText, Is.EqualTo("Spectrum step: 2500 Hz"));
+        });
+    }
+
+    [Test]
+    public void StatusBar_ChangesWithCharts_RaisesPropertyChanged()
+    {
+        var viewModel = CreateViewModel();
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        AddCard(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(changed, Does.Contain(nameof(MainViewModel.SampleCountText)));
+            Assert.That(changed, Does.Contain(nameof(MainViewModel.SpectrumStepText)));
+        });
+    }
 }

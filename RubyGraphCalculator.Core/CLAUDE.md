@@ -65,6 +65,11 @@
   If the frequency falls between spectrum points, the energy leaks into neighbouring points (spectral leakage) -
   this is expected behaviour, not a bug
 - Core does not throw for frequencies above Nyquist. It exposes the Nyquist frequency so the UI can warn
+- `Spectrum/Aliasing` (static): `IsAboveNyquist(frequency, sampleRate)` is true only when frequency > sampleRate / 2
+  (exactly at Nyquist → false). `ApparentFrequency(frequency, sampleRate)` is where the frequency appears in the
+  spectrum: r = frequency mod sampleRate; r if r ≤ sampleRate / 2, otherwise sampleRate − r
+  (6000 Hz at 10000 Hz → 4000 Hz; 12000 → 2000; 25000 → 5000). Both validate frequency and sampleRate with
+  `SignalValidator` (out of range → `ArgumentException`)
 - Cancellation: `Sum` and `Fft.Compute` take an optional last parameter `CancellationToken cancellationToken = default`.
   Existing calls do not change. Arguments are validated first (invalid input → `ArgumentException` even if cancelled).
   `Sum` checks the token every 4096 samples (including sample 0); `Fft.Compute` every 4096 twiddle factors
