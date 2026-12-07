@@ -469,6 +469,43 @@ public sealed class SignalViewModelTests
         Assert.That(counter.Count, Is.EqualTo(1));
     }
 
+    // ValueCommitted for the phase compares the normalized angle
+
+    [TestCase("0", "360")]
+    [TestCase("90", "450")]
+    public void PhaseText_SameNormalizedAngle_DoesNotRaiseValueCommitted(string first, string second)
+    {
+        var card = CreateCard();
+        card.PhaseText = first;
+        var counter = new CommitCounter(card);
+
+        card.PhaseText = second;
+
+        Assert.That(counter.Count, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void PhaseText_DifferentNormalizedAngle_RaisesValueCommittedOnce()
+    {
+        var card = CreateCard();
+        card.PhaseText = "90";
+        var counter = new CommitCounter(card);
+
+        card.PhaseText = "450.5";
+
+        Assert.That(counter.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PhaseText_Invalid_PhaseHintIsEmpty()
+    {
+        var card = CreateCard();
+
+        card.PhaseText = "abc";
+
+        Assert.That(card.PhaseHint, Is.EqualTo(string.Empty));
+    }
+
     // ToComponent
 
     [TestCase(Frequency)]
