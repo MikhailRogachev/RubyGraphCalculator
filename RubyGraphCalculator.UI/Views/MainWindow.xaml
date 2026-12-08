@@ -3,10 +3,264 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:RubyGraphCalculator.UI.Views"
+        xmlns:vm="clr-namespace:RubyGraphCalculator.UI.ViewModels"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+        Title="RubyGraphCalculator"
+        Width="1280" Height="800" MinWidth="1024" MinHeight="768">
 
-    </Grid>
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <SolidColorBrush x:Key="PanelBackground" Color="#F5F6F8" />
+        <SolidColorBrush x:Key="CardBackground" Color="White" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#D0D4DA" />
+        <SolidColorBrush x:Key="ErrorBrush" Color="#C62828" />
+        <SolidColorBrush x:Key="HintBrush" Color="#6B7280" />
+        <SolidColorBrush x:Key="WarningBackground" Color="#FFF4E5" />
+        <SolidColorBrush x:Key="WarningBrush" Color="#8A4B00" />
+
+        <!-- Section titles: "Common parameters", chart titles. -->
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <!-- The caption above a field: "Frequency", "Amplitude", ... -->
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,6,0,2" />
+        </Style>
+
+        <!-- The unit right of a field: "Hz", "s". -->
+        <Style x:Key="UnitLabel" TargetType="TextBlock">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!--
+            Input fields. Disabled while a calculation runs; the window's DataContext is used
+            because inside a signal card the DataContext is the card.
+        -->
+        <Style x:Key="InputBox" TargetType="TextBox">
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsCalculating, RelativeSource={RelativeSource AncestorType=Window}}"
+                             Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PhaseUnitRadio" TargetType="RadioButton">
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsCalculating, RelativeSource={RelativeSource AncestorType=Window}}"
+                             Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--
+            The red error text under a field. Its DataContext is the TextBox it belongs to
+            (DataContext="{Binding ElementName=...}"); it takes space only while that TextBox has an error.
+        -->
+        <Style x:Key="FieldError" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Text" Value="{Binding (Validation.Errors)/ErrorContent}" />
+            <Setter Property="Visibility"
+                    Value="{Binding (Validation.HasError), Converter={StaticResource BoolToVisibility}}" />
+        </Style>
+
+        <!-- The grey phase hint ("= 90.000°"), collapsed while it is empty. -->
+        <Style x:Key="PhaseHintText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource HintBrush}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Text" Value="{Binding PhaseHint}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding PhaseHint}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- A white block with a border: the common parameters and each signal card. -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBackground}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <!-- The Nyquist warnings list, collapsed while there are none. -->
+        <Style x:Key="NyquistWarningList" TargetType="ItemsControl">
+            <Setter Property="Margin" Value="0,10,0,0" />
+            <Style.Triggers>
+                <Trigger Property="HasItems" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ChartFrame" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Status bar across the whole width. -->
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock Text="{Binding StatusText}" />
+            </StatusBarItem>
+            <StatusBarItem Visibility="{Binding IsCalculating, Converter={StaticResource BoolToVisibility}}">
+                <ProgressBar Width="120" Height="12" IsIndeterminate="True" />
+            </StatusBarItem>
+            <StatusBarItem Visibility="{Binding IsCalculating, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="Cancel calculation" Padding="8,1"
+                        Command="{Binding CancelCalculationCommand}" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="{Binding SampleCountText}" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="{Binding SpectrumStepText}" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <!-- Parameter panel: fixed width, scrolls when the cards do not fit. -->
+        <Border DockPanel.Dock="Left" Width="340"
+                Background="{StaticResource PanelBackground}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="12">
+
+                    <!-- Common parameters -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Common parameters" Style="{StaticResource SectionTitle}" />
+
+                            <TextBlock Text="Sample rate" Style="{StaticResource FieldLabel}" />
+                            <DockPanel>
+                                <TextBlock Text="Hz" DockPanel.Dock="Right" Style="{StaticResource UnitLabel}" />
+                                <TextBox x:Name="SampleRateBox" Style="{StaticResource InputBox}"
+                                         Text="{Binding SampleRateText, ValidatesOnNotifyDataErrors=True}" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource FieldError}" DataContext="{Binding ElementName=SampleRateBox}" />
+
+                            <TextBlock Text="Duration" Style="{StaticResource FieldLabel}" />
+                            <DockPanel>
+                                <TextBlock Text="s" DockPanel.Dock="Right" Style="{StaticResource UnitLabel}" />
+                                <TextBox x:Name="DurationBox" Style="{StaticResource InputBox}"
+                                         Text="{Binding DurationText, ValidatesOnNotifyDataErrors=True}" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource FieldError}" DataContext="{Binding ElementName=DurationBox}" />
+
+                            <ItemsControl ItemsSource="{Binding NyquistWarnings}" Style="{StaticResource NyquistWarningList}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource WarningBackground}" CornerRadius="3"
+                                                Padding="6,4" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource WarningBrush}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Content="+ Add signal" Padding="8,4" Margin="0,0,0,10"
+                            HorizontalAlignment="Left"
+                            Command="{Binding AddSignalCommand}" />
+
+                    <!-- Signal cards -->
+                    <ItemsControl ItemsSource="{Binding Signals}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:SignalViewModel}">
+                                <Border Style="{StaticResource Card}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <Button DockPanel.Dock="Right" Content="✕" Width="24" Height="24"
+                                                    ToolTip="Remove signal"
+                                                    Command="{Binding RemoveCommand}" />
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}"
+                                                       Margin="0" VerticalAlignment="Center" />
+                                        </DockPanel>
+
+                                        <TextBlock Text="Frequency" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <TextBlock Text="Hz" DockPanel.Dock="Right" Style="{StaticResource UnitLabel}" />
+                                            <TextBox x:Name="FrequencyBox" Style="{StaticResource InputBox}"
+                                                     Text="{Binding FrequencyText, ValidatesOnNotifyDataErrors=True}" />
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource FieldError}" DataContext="{Binding ElementName=FrequencyBox}" />
+
+                                        <TextBlock Text="Amplitude" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource UnitLabel}" />
+                                            <TextBox x:Name="AmplitudeBox" Style="{StaticResource InputBox}"
+                                                     Text="{Binding AmplitudeText, ValidatesOnNotifyDataErrors=True}" />
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource FieldError}" DataContext="{Binding ElementName=AmplitudeBox}" />
+
+                                        <TextBlock Text="Phase" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <!-- Own panel, no GroupName: each card's radio buttons form their own group. -->
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <RadioButton Content="°" Style="{StaticResource PhaseUnitRadio}"
+                                                             IsChecked="{Binding IsPhaseInDegrees}" />
+                                                <RadioButton Content="rad" Style="{StaticResource PhaseUnitRadio}"
+                                                             IsChecked="{Binding IsPhaseInRadians}" />
+                                            </StackPanel>
+                                            <TextBox x:Name="PhaseBox" Style="{StaticResource InputBox}"
+                                                     Text="{Binding PhaseText, ValidatesOnNotifyDataErrors=True}" />
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource FieldError}" DataContext="{Binding ElementName=PhaseBox}" />
+                                        <TextBlock Style="{StaticResource PhaseHintText}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Charts: placeholders until the ScottPlot step, equal height. -->
+        <Grid Margin="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="10" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Style="{StaticResource ChartFrame}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Sum of signals" Style="{StaticResource SectionTitle}" />
+                    <Border x:Name="SumChartArea" />
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="2" Style="{StaticResource ChartFrame}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Spectrum" Style="{StaticResource SectionTitle}" />
+                    <Border x:Name="SpectrumChartArea" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
 </Window>
