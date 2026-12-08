@@ -9,7 +9,8 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="RubyGraphCalculator"
-        Width="1280" Height="800" MinWidth="1024" MinHeight="768">
+        Width="1280" Height="800" MinWidth="1024" MinHeight="768"
+        behaviors:WindowClosing.Guard="True">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -174,6 +175,10 @@
             <StatusBarItem>
                 <TextBlock Text="{Binding SpectrumStepText}" />
             </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="{Binding SessionStatusText}" />
+            </StatusBarItem>
         </StatusBar>
 
         <!-- Parameter panel: fixed width, scrolls when the cards do not fit. -->
@@ -271,6 +276,19 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <!-- Session: after the cards, far from "+ Add signal" on purpose. -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Session" Style="{StaticResource SectionTitle}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Clear screen" Padding="8,4" Margin="0,0,8,0"
+                                        Command="{Binding ClearScreenCommand}" />
+                                <Button Content="Delete saved session" Padding="8,4"
+                                        Command="{Binding DeleteSavedSessionCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
