@@ -126,6 +126,40 @@
   so the result comes back on the UI thread
 - Tests of `SignalAnalysisService` use the real Core (no mocks). `MainViewModel` tests mock `ISignalAnalysisService` with Moq
 
+## Session (`Services/`, docs/ui-spec.md section 10)
+- `ISessionStore`, `SessionData`, `SignalState`, `SessionLoadResult`, `IDialogService` live in `UI/Services` next to
+  their implementations. Not in Core: they describe the window (field texts, dialogs), not the math
+- `record SessionData(int Version, string SampleRateText, string DurationText, IReadOnlyList<SignalState> Signals)`,
+  `record SignalState(string FrequencyText, string AmplitudeText, string PhaseText, bool IsPhaseEnteredInRadians,
+  bool IsPhaseShownInRadians)`. Texts, not numbers: after loading the window looks exactly as when it was saved
+- The phase is saved as entered (`PhaseText` = the entered text, `IsPhaseEnteredInRadians` = its unit) plus the
+  shown unit. 450° switched to rad is saved as "450", entered in degrees, shown in radians; loading enters 450°
+  and then switches to rad, so switching back gives "450", never "449.998". `SignalViewModel` has
+  `SignalState GetState()` and a way to restore a card from a `SignalState`
+- `ISessionStore`: `SessionLoadResult Load()`, `void Save(SessionData)`, `void Delete()`, `bool Exists`.
+  `record SessionLoadResult(SessionData? Data, string? Error)`: no file → both null; read error, broken JSON or
+  a version other than 1 → `Error` set. `Load` never throws
+- `JsonSessionStore(string folder)`: file `session.json`, `System.Text.Json`, camelCase, indented, `"version": 1`.
+  The app passes `%AppData%\RubyGraphCalculator\data`; tests pass a temporary folder. `Save` creates the folder,
+  writes a temporary file and then moves it over `session.json`, so a crash never leaves half a file.
+  `Delete` with no file does nothing. `Save` and `Delete` may throw `IOException`; the ViewModel catches, logs
+  an Error and shows a message
+- "Differs from the saved session" compares the JSON text of the current `SessionData` with the JSON text of the
+  last saved or loaded one (records compare lists by reference, so record equality would always say "changed").
+  The status bar shows "Unsaved changes" or ""
+- `IDialogService`: `DialogAnswer Ask(string message, DialogButtons buttons)` and `void Show(string message)`;
+  `enum DialogButtons { OkCancel, YesNoCancel }`, `enum DialogAnswer { Ok, Yes, No, Cancel }`.
+  The implementation uses `MessageBox`; tests mock the interface
+- Closing: `bool CanClose()` in `MainViewModel`, called by a behavior on `Window.Closing`, checked in this order:
+  calculating → Show("Cancel the calculation first"), false; any field error → Ask("The window will close",
+  OkCancel), no save; differs from saved → Ask("Save the session?", YesNoCancel): Yes saves (an empty session
+  deletes the file instead), No keeps the saved one, Cancel → false. No saved session and an empty screen → no question
+- "Clear screen" removes all cards (sample rate and duration stay), enabled only with cards; the file is not touched.
+  "Delete saved session" asks "Delete the saved session? This cannot be undone." (OkCancel), enabled only when
+  the file exists; the screen is not touched
+- On start `App.OnStartup` creates the store and the dialog service and calls `MainViewModel.LoadSession()`:
+  a loaded session restores the cards and calculates at once; `Error` → Show a message, log a Warning, clean screen
+
 ## Main window view (`Views/MainWindow.xaml`)
 - Title "RubyGraphCalculator"; Width 1280, Height 800, MinWidth 1024, MinHeight 768. Layout from `docs/ui-spec.md` section 1:
   left a parameter panel of fixed width 340 inside a vertical `ScrollViewer`; right two charts one above the other
