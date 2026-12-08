@@ -86,7 +86,9 @@ The UI language is English.
 ## 8. Validation
 
 - A value is validated when the cursor leaves the field.
-- An invalid value shows a red message under the field, and the focus returns to the field.
+- An invalid value shows a red message under the field. The focus is not forced back to the field:
+  the red message and the blocked calculation are enough, and a focus trap would make the remove button,
+  "Clear screen" and other fields unreliable to click.
 - While a field is invalid, these actions still work: removing a signal, "Clear screen",
   closing the window.
 - Closing the window with an invalid field: no save prompt; a message "The window will close"

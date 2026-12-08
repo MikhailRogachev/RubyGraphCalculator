@@ -118,6 +118,29 @@
   so the result comes back on the UI thread
 - Tests of `SignalAnalysisService` use the real Core (no mocks). `MainViewModel` tests mock `ISignalAnalysisService` with Moq
 
+## Main window view (`Views/MainWindow.xaml`)
+- Title "RubyGraphCalculator"; Width 1280, Height 800, MinWidth 1024, MinHeight 768. Layout from `docs/ui-spec.md` section 1:
+  left a parameter panel of fixed width 340 inside a vertical `ScrollViewer`; right two charts one above the other
+  ("Sum of signals" on top, "Spectrum" below), equal height; bottom a status bar across the whole width
+- Code-behind only calls `InitializeComponent`. Everything else is bindings, commands and attached behaviors
+- Parameter panel, top to bottom: a "Common parameters" block (Sample rate, Hz; Duration, s; the Nyquist warnings),
+  the "+ Add signal" button, the signal cards (`ItemsControl` over `Signals` with a `DataTemplate` for `SignalViewModel`)
+- Text fields keep the default binding: `UpdateSourceTrigger=LostFocus` (a set means "the user left the field") and
+  `ValidatesOnNotifyDataErrors=True`. Never use `UpdateSourceTrigger=PropertyChanged` on input fields
+- An input error is a red `TextBlock` under its field, bound to `(Validation.Errors)/ErrorContent` of that `TextBox`
+  (`ElementName`); it takes space only while `Validation.HasError` is true. Not a custom `Validation.ErrorTemplate`:
+  an adorner is drawn on top and would cover the field below
+- Converters: only the built-in `BooleanToVisibilityConverter`. Anything else (inverted bools, empty strings) is done
+  with `Style` + `DataTrigger`. No custom converter classes
+- While `IsCalculating` is true the input fields and phase unit radio buttons are disabled (a `DataTrigger`);
+  the buttons follow their commands' `CanExecute`
+- Phase unit: two `RadioButton`s bound to `IsPhaseInDegrees` / `IsPhaseInRadians`, in their own panel inside the card,
+  without `GroupName`: a fixed `GroupName` in a `DataTemplate` would join the radio buttons of all cards into one group
+- `PhaseHint` is a grey `TextBlock` under the phase field, collapsed while it is ""
+- Status bar: `StatusText`, `SampleCountText`, `SpectrumStepText`, and the "Cancel calculation" button
+  (`CancelCalculationCommand`), visible only while `IsCalculating`
+- The charts are placeholders until UI-3c: a titled empty area for each. Session buttons come with the session step
+
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).
   Code-behind is not used for charts.
