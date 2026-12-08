@@ -4,6 +4,7 @@ using RubyGraphCalculator.Core.Contracts;
 using RubyGraphCalculator.Core.Signals;
 using RubyGraphCalculator.Core.Spectrum;
 using RubyGraphCalculator.UI.Commands;
+using RubyGraphCalculator.UI.Services;
 using RubyGraphCalculator.UI.ViewModels;
 using Serilog;
 using Serilog.Core;
@@ -20,12 +21,16 @@ public sealed class MainViewModelTests
     private const string Ready = "Ready";
     private const string Calculating = "Calculating…";
     private const string CalculationFailed = "Calculation failed";
+    private const string UnsavedChanges = "Unsaved changes";
 
     private Mock<ISignalAnalysisService> _service = null!;
     private List<AnalyzeCall> _calls = null!;
     private Func<Task<SignalAnalysis>> _nextResult = null!;
     private CollectingSink _sink = null!;
     private Logger _logger = null!;
+    private Mock<ISessionStore> _store = null!;
+    private Mock<IDialogService> _dialogs = null!;
+    private List<SessionData> _saved = null!;
 
     /// <summary>The arguments of one AnalyzeAsync call.</summary>
     private sealed record AnalyzeCall(
@@ -70,6 +75,15 @@ public sealed class MainViewModelTests
 
         _sink = new CollectingSink();
         _logger = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(_sink).CreateLogger();
+
+        // By default there is no saved session.
+        _saved = [];
+        _store = new Mock<ISessionStore>();
+        _store.Setup(s => s.Load()).Returns(new SessionLoadResult(null, null));
+        _store.SetupGet(s => s.Exists).Returns(false);
+        _store.Setup(s => s.Save(It.IsAny<SessionData>())).Callback<SessionData>(data => _saved.Add(data));
+
+        _dialogs = new Mock<IDialogService>();
     }
 
     [TearDown]
@@ -77,7 +91,7 @@ public sealed class MainViewModelTests
 
     // ===== Helpers =====
 
-    private MainViewModel CreateViewModel() => new(_service.Object, _logger);
+    private MainViewModel CreateViewModel() => new(_service.Object, _logger, _store.Object, _dialogs.Object);
 
     private static SignalAnalysis CreateAnalysis() =>
         new(
@@ -135,13 +149,17 @@ public sealed class MainViewModelTests
     [Test]
     public void Constructor_NullService_ThrowsArgumentNullException()
     {
-        Assert.That(() => new MainViewModel(null!, _logger), Throws.ArgumentNullException);
+        Assert.That(
+            () => new MainViewModel(null!, _logger, _store.Object, _dialogs.Object),
+            Throws.ArgumentNullException);
     }
 
     [Test]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
     {
-        Assert.That(() => new MainViewModel(_service.Object, null!), Throws.ArgumentNullException);
+        Assert.That(
+            () => new MainViewModel(_service.Object, null!, _store.Object, _dialogs.Object),
+            Throws.ArgumentNullException);
     }
 
     // ===== Add =====
@@ -1593,5 +1611,629 @@ public sealed class MainViewModelTests
             Assert.That(viewModel.Charts, Is.Not.Null, "precondition");
             Assert.That(viewModel.Charts!.Peaks, Is.Empty);
         });
+    }
+
+    // ===== Session: helpers =====
+
+    private static SessionData Session(params SignalState[] signals) => new(1, "44100", "2.5", signals);
+
+    /// <summary>Makes the store return this saved session and report that the file exists.</summary>
+    private void SetSavedSession(SessionData data)
+    {
+        _store.Setup(s => s.Load()).Returns(new SessionLoadResult(data, null));
+        _store.SetupGet(s => s.Exists).Returns(true);
+    }
+
+    /// <summary>A ViewModel after loading a saved session with these cards ("44100" Hz, "2.5" s).</summary>
+    private MainViewModel LoadedViewModel(params SignalState[] signals)
+    {
+        SetSavedSession(Session(signals));
+        var viewModel = CreateViewModel();
+        viewModel.LoadSession();
+        return viewModel;
+    }
+
+    private void AnswerAll(DialogAnswer answer) =>
+        _dialogs.Setup(d => d.Ask(It.IsAny<string>(), It.IsAny<DialogButtons>())).Returns(answer);
+
+    private void VerifyNothingAsked() =>
+        _dialogs.Verify(d => d.Ask(It.IsAny<string>(), It.IsAny<DialogButtons>()), Times.Never);
+
+    private void VerifyNotSavedOrDeleted()
+    {
+        _store.Verify(s => s.Save(It.IsAny<SessionData>()), Times.Never);
+        _store.Verify(s => s.Delete(), Times.Never);
+    }
+
+    private static Exception CreateException(Type type, string message) =>
+        (Exception)Activator.CreateInstance(type, message)!;
+
+    // ===== Session: constructor =====
+
+    [Test]
+    public void Constructor_NullStore_ThrowsArgumentNullException()
+    {
+        Assert.That(
+            () => new MainViewModel(_service.Object, _logger, null!, _dialogs.Object),
+            Throws.ArgumentNullException);
+    }
+
+    [Test]
+    public void Constructor_NullDialogs_ThrowsArgumentNullException()
+    {
+        Assert.That(
+            () => new MainViewModel(_service.Object, _logger, _store.Object, null!),
+            Throws.ArgumentNullException);
+    }
+
+    // ===== Session: LoadSession =====
+
+    [Test]
+    public void LoadSession_NoFile_CleanScreenNoCalculation()
+    {
+        var viewModel = CreateViewModel();
+
+        viewModel.LoadSession();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Signals, Is.Empty);
+            Assert.That(viewModel.SampleRateText, Is.EqualTo("10000"));
+            Assert.That(viewModel.DurationText, Is.EqualTo("1"));
+            Assert.That(viewModel.Charts, Is.Null);
+            Assert.That(_calls, Is.Empty);
+        });
+        _dialogs.Verify(d => d.Show(It.IsAny<string>()), Times.Never);
+    }
+
+    [Test]
+    public void LoadSession_TwoSignals_CardsAndCommonTextsRestored()
+    {
+        var viewModel = LoadedViewModel(
+            new SignalState("1e3", "2", "450", false, true),
+            new SignalState("3000", "0.5", "1.5", true, false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.SampleRateText, Is.EqualTo("44100"));
+            Assert.That(viewModel.DurationText, Is.EqualTo("2.5"));
+            Assert.That(viewModel.Signals, Has.Count.EqualTo(2));
+            Assert.That(viewModel.Signals.Select(card => card.Number), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(viewModel.Signals[0].FrequencyText, Is.EqualTo("1e3"));
+            Assert.That(viewModel.Signals[0].AmplitudeText, Is.EqualTo("2"));
+            Assert.That(viewModel.Signals[0].PhaseText, Is.EqualTo("7.854"));
+            Assert.That(viewModel.Signals[0].IsPhaseInRadians, Is.True);
+            Assert.That(viewModel.Signals[1].FrequencyText, Is.EqualTo("3000"));
+            Assert.That(viewModel.Signals[1].AmplitudeText, Is.EqualTo("0.5"));
+            Assert.That(viewModel.Signals[1].PhaseText, Is.EqualTo("85.944"));
+            Assert.That(viewModel.Signals[1].IsPhaseInDegrees, Is.True);
+            Assert.That(viewModel.HasErrors, Is.False);
+        });
+    }
+
+    [Test]
+    public void LoadSession_TwoSignals_ExactlyOneCalculation()
+    {
+        _ = LoadedViewModel(
+            new SignalState("1e3", "2", "450", false, true),
+            new SignalState("3000", "0.5", "1.5", true, false));
+
+        Assert.That(_calls, Has.Count.EqualTo(1));
+        var call = _calls[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.SampleRate, Is.EqualTo(44100));
+            Assert.That(call.Duration, Is.EqualTo(2.5).Within(1e-9));
+            Assert.That(call.Components.Select(c => c.Frequency), Is.EqualTo(new[] { 1000.0, 3000.0 }).Within(1e-9));
+            Assert.That(call.Components.Select(c => c.Amplitude), Is.EqualTo(new[] { 2.0, 0.5 }).Within(1e-9));
+            Assert.That(call.Components[0].Phase.Degrees, Is.EqualTo(90.0).Within(1e-9));
+            Assert.That(call.Components[1].Phase.Radians, Is.EqualTo(1.5).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public void LoadSession_FieldError_ErrorShownNoCalculation()
+    {
+        var viewModel = LoadedViewModel(new SignalState("abc", "1", "0", false, false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Signals, Has.Count.EqualTo(1));
+            Assert.That(viewModel.Signals[0].FrequencyText, Is.EqualTo("abc"));
+            Assert.That(viewModel.Signals[0].HasErrors, Is.True);
+            Assert.That(_calls, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void LoadSession_CardsWorkLikeAddedOnes()
+    {
+        var viewModel = LoadedViewModel(
+            new SignalState("1000", "1", "0", false, false),
+            new SignalState("2000", "1", "0", false, false));
+
+        viewModel.Signals[0].FrequencyText = "1500";
+        viewModel.Signals[0].RemoveCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_calls, Has.Count.EqualTo(3));
+            Assert.That(viewModel.Signals, Has.Count.EqualTo(1));
+            Assert.That(viewModel.Signals[0].Number, Is.EqualTo(1));
+            Assert.That(viewModel.Signals[0].FrequencyText, Is.EqualTo("2000"));
+        });
+    }
+
+    [Test]
+    public void LoadSession_Error_ShowsMessageLogsWarningCleanScreen()
+    {
+        _store.Setup(s => s.Load()).Returns(new SessionLoadResult(null, "The session file is damaged."));
+        var viewModel = CreateViewModel();
+
+        viewModel.LoadSession();
+
+        _dialogs.Verify(
+            d => d.Show("The saved session could not be loaded: The session file is damaged."),
+            Times.Once);
+        Assert.Multiple(() =>
+        {
+            Assert.That(EventsAt(LogEventLevel.Warning).Count(), Is.EqualTo(1));
+            Assert.That(EventsAt(LogEventLevel.Error), Is.Empty);
+            Assert.That(viewModel.Signals, Is.Empty);
+            Assert.That(viewModel.SampleRateText, Is.EqualTo("10000"));
+            Assert.That(viewModel.DurationText, Is.EqualTo("1"));
+            Assert.That(_calls, Is.Empty);
+        });
+    }
+
+    // ===== Session: SessionStatusText =====
+
+    [Test]
+    public void SessionStatusText_Start_Empty()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(string.Empty));
+    }
+
+    [Test]
+    public void SessionStatusText_NoFile_OnlySampleRateChanged_UnsavedChanges()
+    {
+        var viewModel = CreateViewModel();
+
+        viewModel.SampleRateText = "44100";
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(UnsavedChanges));
+    }
+
+    [Test]
+    public void SessionStatusText_AfterLoad_Empty()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "450", false, true));
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(string.Empty));
+    }
+
+    [TestCase("frequency text")]
+    [TestCase("invalid amplitude text")]
+    [TestCase("phase unit")]
+    [TestCase("sample rate text")]
+    [TestCase("duration text")]
+    [TestCase("add")]
+    [TestCase("remove")]
+    [TestCase("clear screen")]
+    public void SessionStatusText_ChangeAfterLoad_UnsavedChanges(string change)
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        var card = viewModel.Signals[0];
+
+        switch (change)
+        {
+            case "frequency text":
+                card.FrequencyText = "2000";
+                break;
+            case "invalid amplitude text":
+                card.AmplitudeText = "abc";
+                break;
+            case "phase unit":
+                card.IsPhaseInRadians = true;
+                break;
+            case "sample rate text":
+                viewModel.SampleRateText = "48000";
+                break;
+            case "duration text":
+                viewModel.DurationText = "3";
+                break;
+            case "add":
+                AddCard(viewModel);
+                break;
+            case "remove":
+                card.RemoveCommand.Execute(null);
+                break;
+            case "clear screen":
+                viewModel.ClearScreenCommand.Execute(null);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change), change, "Unknown change.");
+        }
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(UnsavedChanges));
+    }
+
+    [Test]
+    public void SessionStatusText_TextChangedBack_Empty()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+
+        viewModel.Signals[0].FrequencyText = "2000";
+        viewModel.Signals[0].FrequencyText = "1000";
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(string.Empty));
+    }
+
+    [Test]
+    public void SessionStatusText_Change_RaisesPropertyChanged()
+    {
+        var viewModel = CreateViewModel();
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        viewModel.DurationText = "2";
+
+        Assert.That(changed, Does.Contain(nameof(MainViewModel.SessionStatusText)));
+    }
+
+    [Test]
+    public void SessionStatusText_AfterSave_Empty()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        AnswerAll(DialogAnswer.Yes);
+
+        viewModel.CanClose();
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(string.Empty));
+    }
+
+    [Test]
+    public void SessionStatusText_AfterDeleteSavedSession_UnsavedChanges()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        AnswerAll(DialogAnswer.Ok);
+
+        viewModel.DeleteSavedSessionCommand.Execute(null);
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(UnsavedChanges));
+    }
+
+    // ===== Session: CanClose =====
+
+    [Test]
+    public void CanClose_NothingChanged_NoFileEmptyScreen_TrueNoQuestion()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        VerifyNothingAsked();
+        _dialogs.Verify(d => d.Show(It.IsAny<string>()), Times.Never);
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_NothingChanged_LoadedSession_TrueNoQuestion()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        VerifyNothingAsked();
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_Calculating_ShowsMessageFalse()
+    {
+        var viewModel = CreateViewModel();
+        PendNextCalculation();
+        AddCard(viewModel);
+
+        Assert.That(viewModel.CanClose(), Is.False);
+        _dialogs.Verify(d => d.Show("Cancel the calculation first"), Times.Once);
+        VerifyNothingAsked();
+        VerifyNotSavedOrDeleted();
+    }
+
+    [TestCase(DialogAnswer.Ok, true)]
+    [TestCase(DialogAnswer.Cancel, false)]
+    public void CanClose_CardFieldError_AsksWindowWillClose(DialogAnswer answer, bool expected)
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel).FrequencyText = "abc";
+        AnswerAll(answer);
+
+        Assert.That(viewModel.CanClose(), Is.EqualTo(expected));
+        _dialogs.Verify(d => d.Ask("The window will close", DialogButtons.OkCancel), Times.Once);
+        _dialogs.Verify(d => d.Ask("Save the session?", It.IsAny<DialogButtons>()), Times.Never);
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_CommonFieldError_AsksWindowWillClose()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.DurationText = "abc";
+        AnswerAll(DialogAnswer.Ok);
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        _dialogs.Verify(d => d.Ask("The window will close", DialogButtons.OkCancel), Times.Once);
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_UnsavedYes_SavesCurrentDataTrue()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.SampleRateText = "44100";
+        var card = AddCard(viewModel);
+        card.FrequencyText = "1e3";
+        card.PhaseText = "450";
+        card.IsPhaseInRadians = true;
+        AnswerAll(DialogAnswer.Yes);
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        _dialogs.Verify(d => d.Ask("Save the session?", DialogButtons.YesNoCancel), Times.Once);
+        _store.Verify(s => s.Delete(), Times.Never);
+        Assert.That(_saved, Has.Count.EqualTo(1));
+        var saved = _saved[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Version, Is.EqualTo(1));
+            Assert.That(saved.SampleRateText, Is.EqualTo("44100"));
+            Assert.That(saved.DurationText, Is.EqualTo("1"));
+            Assert.That(saved.Signals, Is.EqualTo(new[] { new SignalState("1e3", "1", "450", false, true) }));
+        });
+    }
+
+    [Test]
+    public void CanClose_UnsavedYesNoCards_DeletesInsteadOfSave()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        viewModel.Signals[0].RemoveCommand.Execute(null);
+        AnswerAll(DialogAnswer.Yes);
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        _store.Verify(s => s.Delete(), Times.Once);
+        _store.Verify(s => s.Save(It.IsAny<SessionData>()), Times.Never);
+    }
+
+    [Test]
+    public void CanClose_UnsavedNo_TrueWithoutSave()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        AnswerAll(DialogAnswer.No);
+
+        Assert.That(viewModel.CanClose(), Is.True);
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_UnsavedCancel_False()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        AnswerAll(DialogAnswer.Cancel);
+
+        Assert.That(viewModel.CanClose(), Is.False);
+        VerifyNotSavedOrDeleted();
+    }
+
+    [TestCase(typeof(IOException))]
+    [TestCase(typeof(UnauthorizedAccessException))]
+    public void CanClose_SaveThrows_ShowsMessageLogsErrorFalse(Type exceptionType)
+    {
+        _store.Setup(s => s.Save(It.IsAny<SessionData>())).Throws(CreateException(exceptionType, "Disk full"));
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        AnswerAll(DialogAnswer.Yes);
+
+        Assert.That(viewModel.CanClose(), Is.False);
+        _dialogs.Verify(d => d.Show("The session could not be saved: Disk full"), Times.Once);
+        Assert.That(EventsAt(LogEventLevel.Error).Count(), Is.EqualTo(1));
+    }
+
+    // ===== Session: Clear screen =====
+
+    [Test]
+    public void ClearScreen_RemovesCardsKeepsCommonTexts_StoreUntouched()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.SampleRateText = "44100";
+        viewModel.DurationText = "2.5";
+        AddCard(viewModel);
+        AddCard(viewModel);
+
+        viewModel.ClearScreenCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Signals, Is.Empty);
+            Assert.That(viewModel.SampleRateText, Is.EqualTo("44100"));
+            Assert.That(viewModel.DurationText, Is.EqualTo("2.5"));
+            Assert.That(viewModel.Charts, Is.Null);
+        });
+        VerifyNotSavedOrDeleted();
+        VerifyNothingAsked();
+    }
+
+    [Test]
+    public void ClearScreen_NoCards_Disabled()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel.ClearScreenCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void ClearScreen_WithCards_Enabled()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+
+        Assert.That(viewModel.ClearScreenCommand.CanExecute(null), Is.True);
+    }
+
+    [Test]
+    public void ClearScreen_WhileCalculating_Disabled()
+    {
+        var viewModel = CreateViewModel();
+        PendNextCalculation();
+        AddCard(viewModel);
+
+        Assert.That(viewModel.ClearScreenCommand.CanExecute(null), Is.False);
+    }
+
+    [Test]
+    public void ClearScreen_AddCard_RaisesCanExecuteChanged()
+    {
+        var viewModel = CreateViewModel();
+        var counter = new CanExecuteChangedCounter(viewModel.ClearScreenCommand);
+
+        AddCard(viewModel);
+
+        Assert.That(counter.Count, Is.GreaterThan(0));
+    }
+
+    // ===== Session: Delete saved session =====
+
+    [Test]
+    public void DeleteSavedSession_Ok_Deletes()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        AnswerAll(DialogAnswer.Ok);
+
+        viewModel.DeleteSavedSessionCommand.Execute(null);
+
+        _dialogs.Verify(
+            d => d.Ask("Delete the saved session? This cannot be undone.", DialogButtons.OkCancel),
+            Times.Once);
+        _store.Verify(s => s.Delete(), Times.Once);
+    }
+
+    [Test]
+    public void DeleteSavedSession_Cancel_NothingDeleted()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        AnswerAll(DialogAnswer.Cancel);
+
+        viewModel.DeleteSavedSessionCommand.Execute(null);
+
+        _store.Verify(s => s.Delete(), Times.Never);
+    }
+
+    [Test]
+    public void DeleteSavedSession_Ok_ScreenUntouched()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        AnswerAll(DialogAnswer.Ok);
+
+        viewModel.DeleteSavedSessionCommand.Execute(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Signals, Has.Count.EqualTo(1));
+            Assert.That(viewModel.Signals[0].FrequencyText, Is.EqualTo("1000"));
+            Assert.That(viewModel.SampleRateText, Is.EqualTo("44100"));
+            Assert.That(viewModel.DurationText, Is.EqualTo("2.5"));
+        });
+    }
+
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public void DeleteSavedSession_EnabledOnlyWhenFileExists(bool exists, bool expected)
+    {
+        _store.SetupGet(s => s.Exists).Returns(exists);
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel.DeleteSavedSessionCommand.CanExecute(null), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DeleteSavedSession_Ok_RaisesCanExecuteChanged()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        var counter = new CanExecuteChangedCounter(viewModel.DeleteSavedSessionCommand);
+        AnswerAll(DialogAnswer.Ok);
+
+        viewModel.DeleteSavedSessionCommand.Execute(null);
+
+        Assert.That(counter.Count, Is.GreaterThan(0));
+    }
+
+    [TestCase(typeof(IOException))]
+    [TestCase(typeof(UnauthorizedAccessException))]
+    public void DeleteSavedSession_DeleteThrows_ShowsMessageLogsError(Type exceptionType)
+    {
+        _store.Setup(s => s.Delete()).Throws(CreateException(exceptionType, "Access denied"));
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        AnswerAll(DialogAnswer.Ok);
+
+        Assert.That(() => viewModel.DeleteSavedSessionCommand.Execute(null), Throws.Nothing);
+        _dialogs.Verify(d => d.Show("The saved session could not be deleted: Access denied"), Times.Once);
+        Assert.That(EventsAt(LogEventLevel.Error).Count(), Is.EqualTo(1));
+    }
+
+    // ===== Session: more cases =====
+
+    [Test]
+    public void LoadSession_CardAboveNyquist_WarningShownAtOnce()
+    {
+        SetSavedSession(new SessionData(1, "10000", "1", [new SignalState("6000", "1", "0", false, false)]));
+        var viewModel = CreateViewModel();
+        PendNextCalculation();
+
+        viewModel.LoadSession();
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                "Signal 1: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing).",
+            }));
+    }
+
+    [Test]
+    public void CanClose_CalculatingAndUnsavedChanges_OnlyCancelMessageFalse()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        PendNextCalculation();
+        viewModel.Signals[0].FrequencyText = "2000";
+        AnswerAll(DialogAnswer.Yes);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.IsCalculating, Is.True, "precondition");
+            Assert.That(viewModel.SessionStatusText, Is.EqualTo(UnsavedChanges), "precondition");
+        });
+        Assert.That(viewModel.CanClose(), Is.False);
+        _dialogs.Verify(d => d.Show("Cancel the calculation first"), Times.Once);
+        _dialogs.Verify(d => d.Show(It.IsAny<string>()), Times.Once);
+        VerifyNothingAsked();
+        VerifyNotSavedOrDeleted();
+    }
+
+    [Test]
+    public void CanClose_FieldErrorAndUnsavedChanges_OnlyWindowWillCloseNoSaveOnOk()
+    {
+        var viewModel = LoadedViewModel(new SignalState("1000", "1", "0", false, false));
+        viewModel.DurationText = "3";
+        viewModel.Signals[0].AmplitudeText = "abc";
+        AnswerAll(DialogAnswer.Ok);
+
+        Assert.That(viewModel.SessionStatusText, Is.EqualTo(UnsavedChanges), "precondition");
+        Assert.That(viewModel.CanClose(), Is.True);
+        _dialogs.Verify(d => d.Ask("The window will close", DialogButtons.OkCancel), Times.Once);
+        _dialogs.Verify(d => d.Ask(It.IsAny<string>(), It.IsAny<DialogButtons>()), Times.Once);
+        _dialogs.Verify(d => d.Ask("Save the session?", It.IsAny<DialogButtons>()), Times.Never);
+        VerifyNotSavedOrDeleted();
     }
 }
