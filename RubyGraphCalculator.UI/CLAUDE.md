@@ -150,6 +150,10 @@
 - `IDialogService`: `DialogAnswer Ask(string message, DialogButtons buttons)` and `void Show(string message)`;
   `enum DialogButtons { OkCancel, YesNoCancel }`, `enum DialogAnswer { Ok, Yes, No, Cancel }`.
   The implementation uses `MessageBox`; tests mock the interface
+- `ViewModels/ICloseGuard { bool CanClose(); }` is implemented by `MainViewModel`. `Behaviors/WindowClosing.Guard`
+  (attached bool on a `Window`) handles `Closing`: if `DataContext` is an `ICloseGuard` and `CanClose()` returns
+  false, it sets `e.Cancel = true`. The behavior never references `MainViewModel`. Dialogs shown inside `Closing`
+  are modal, so the answer is known before the window decides to close
 - Closing: `bool CanClose()` in `MainViewModel`, called by a behavior on `Window.Closing`, checked in this order:
   calculating → Show("Cancel the calculation first"), false; any field error → Ask("The window will close",
   OkCancel), no save; differs from saved → Ask("Save the session?", YesNoCancel): Yes saves (an empty session
@@ -190,9 +194,13 @@
 - Phase unit: two `RadioButton`s bound to `IsPhaseInDegrees` / `IsPhaseInRadians`, in their own panel inside the card,
   without `GroupName`: a fixed `GroupName` in a `DataTemplate` would join the radio buttons of all cards into one group
 - `PhaseHint` is a grey `TextBlock` under the phase field, collapsed while it is ""
-- Status bar: `StatusText`, `SampleCountText`, `SpectrumStepText`, and the "Cancel calculation" button
+- Status bar: `StatusText`, `SampleCountText`, `SpectrumStepText`, `SessionStatusText` (last, on the right of the
+  spectrum step, same separator; empty while there are no changes), and the "Cancel calculation" button
   (`CancelCalculationCommand`), visible only while `IsCalculating`
-- Each chart is a `WpfPlot` with a title and a "Reset zoom" button. Session buttons come with the session step
+- Each chart is a `WpfPlot` with a title and a "Reset zoom" button
+- A "Session" block at the bottom of the parameter panel, after the cards: "Clear screen" and "Delete saved session"
+  in one row, bound to `ClearScreenCommand` and `DeleteSavedSessionCommand`. Far from "+ Add signal" on purpose.
+  `Window` has `WindowClosing.Guard="True"`
 
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).

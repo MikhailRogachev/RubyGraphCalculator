@@ -21,7 +21,7 @@ namespace RubyGraphCalculator.UI.ViewModels;
 /// means the user has left the field. A calculation starts when a card commits a value, a common field
 /// commits a new valid value, or a card is added or removed.
 /// </remarks>
-public sealed class MainViewModel : ViewModelBase
+public sealed class MainViewModel : ViewModelBase, ICloseGuard
 {
     private const int DefaultSampleRate = 10000;
     private const double DefaultDuration = 1.0;

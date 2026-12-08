@@ -2236,4 +2236,14 @@ public sealed class MainViewModelTests
         _dialogs.Verify(d => d.Ask("Save the session?", It.IsAny<DialogButtons>()), Times.Never);
         VerifyNotSavedOrDeleted();
     }
+
+    // ===== Closing guard =====
+
+    [Test]
+    public void MainViewModel_IsCloseGuard()
+    {
+        var viewModel = CreateViewModel();
+
+        Assert.That(viewModel, Is.InstanceOf<ICloseGuard>());
+    }
 }
