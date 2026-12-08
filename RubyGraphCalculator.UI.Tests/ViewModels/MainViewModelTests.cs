@@ -978,13 +978,78 @@ public sealed class MainViewModelTests
     // 5000 Hz is exactly the Nyquist frequency at 10000 Hz: no warning.
     [TestCase("440")]
     [TestCase("4999")]
-    [TestCase("5000")]
     public void NyquistWarnings_FrequencyAtOrBelowNyquist_Empty(string frequency)
     {
         var viewModel = CreateViewModel();
         var card = AddCard(viewModel);
 
         card.FrequencyText = frequency;
+
+        Assert.That(viewModel.NyquistWarnings, Is.Empty);
+    }
+
+    private const string Card1AtNyquist =
+        "Signal 1: 5000 Hz is exactly the Nyquist frequency. Its samples depend on the phase: at 0° they are all zero.";
+
+    [Test]
+    public void NyquistWarnings_CardExactlyAtNyquist_ShowsExactMessage()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+
+        card.FrequencyText = "5000";
+
+        Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1AtNyquist }));
+    }
+
+    [Test]
+    public void NyquistWarnings_CardsAtAndAboveNyquist_BothLinesInCardOrder()
+    {
+        var viewModel = CreateViewModel();
+        var first = AddCard(viewModel);
+        var second = AddCard(viewModel);
+
+        first.FrequencyText = "5000";
+        second.FrequencyText = "6000";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                Card1AtNyquist,
+                "Signal 2: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing).",
+            }));
+    }
+
+    // The order follows the cards, not the kind of warning: above Nyquist on card 1, at Nyquist on card 2.
+    [Test]
+    public void NyquistWarnings_CardsAboveAndAtNyquist_BothLinesInCardOrder()
+    {
+        var viewModel = CreateViewModel();
+        var first = AddCard(viewModel);
+        var second = AddCard(viewModel);
+
+        first.FrequencyText = "6000";
+        second.FrequencyText = "5000";
+
+        Assert.That(
+            viewModel.NyquistWarnings,
+            Is.EqualTo(new[]
+            {
+                Card1At6000,
+                "Signal 2: 5000 Hz is exactly the Nyquist frequency. Its samples depend on the phase: at 0° they are all zero.",
+            }));
+    }
+
+    [Test]
+    public void NyquistWarnings_AtNyquistThenSampleRateChanges_LineDisappears()
+    {
+        var viewModel = CreateViewModel();
+        var card = AddCard(viewModel);
+        card.FrequencyText = "5000";
+        Assert.That(viewModel.NyquistWarnings, Is.EqualTo(new[] { Card1AtNyquist }), "precondition");
+
+        viewModel.SampleRateText = "20000";
 
         Assert.That(viewModel.NyquistWarnings, Is.Empty);
     }
@@ -1493,6 +1558,25 @@ public sealed class MainViewModelTests
             Assert.That(peaks[0].Amplitude, Is.EqualTo(0.99812).Within(1e-9));
             Assert.That(peaks[1].Frequency, Is.EqualTo(440.0021).Within(1e-9));
             Assert.That(peaks[1].Amplitude, Is.EqualTo(0.6).Within(1e-9));
+        });
+    }
+
+    // The chart shows only the number above each peak; the header lists "1: <Text>" in the same order.
+    [Test]
+    public void Charts_HandMadeSpectrum_PeaksNumberedInOrderLargestFirst()
+    {
+        var viewModel = CreateViewModel();
+        _nextResult = () => Task.FromResult(CreatePeakAnalysis());
+
+        AddCard(viewModel);
+
+        var peaks = viewModel.Charts!.Peaks;
+        Assert.Multiple(() =>
+        {
+            Assert.That(peaks.Select(peak => peak.Number), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(
+                peaks.Select(peak => peak.Text),
+                Is.EqualTo(new[] { "880.004 Hz · 0.998", "440.002 Hz · 0.6" }));
         });
     }
 

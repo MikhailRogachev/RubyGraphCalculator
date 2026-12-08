@@ -69,6 +69,40 @@ public sealed class AliasingTests
         Assert.That(Aliasing.ApparentFrequency(frequency, 44101), Is.EqualTo(expected).Within(Tolerance));
     }
 
+    // ===== IsAtNyquist =====
+
+    // User input like 5000 at 10000 Hz or 22050.5 at 44101 Hz is exact in double.
+    [TestCase(5000.0, 10000, true)]
+    [TestCase(4999.999, 10000, false)]
+    [TestCase(5000.001, 10000, false)]
+    [TestCase(22050.5, 44101, true)]
+    [TestCase(22050.0, 44101, false)]
+    [TestCase(22050.0, 44100, true)]
+    [TestCase(440.0, 10000, false)]
+    public void IsAtNyquist_TrueOnlyWhenFrequencyIsExactlyHalfTheSampleRate(
+        double frequency, int sampleRate, bool expected)
+    {
+        Assert.That(Aliasing.IsAtNyquist(frequency, sampleRate), Is.EqualTo(expected));
+    }
+
+    [TestCase(39.9)]
+    [TestCase(30000.1)]
+    [TestCase(0.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void IsAtNyquist_InvalidFrequency_ThrowsArgumentException(double frequency)
+    {
+        Assert.That(() => Aliasing.IsAtNyquist(frequency, ValidSampleRate), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [TestCase(999)]
+    [TestCase(192001)]
+    [TestCase(0)]
+    public void IsAtNyquist_InvalidSampleRate_ThrowsArgumentException(int sampleRate)
+    {
+        Assert.That(() => Aliasing.IsAtNyquist(ValidFrequency, sampleRate), Throws.InstanceOf<ArgumentException>());
+    }
+
     // ===== Invalid input =====
 
     [TestCase(39.9)]
