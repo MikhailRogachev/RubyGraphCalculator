@@ -91,9 +91,10 @@
   The View disables the fields through `IsCalculating`
 - Chart data is one property `ChartData? Charts` with `record ChartData(double[] SumValues, double SampleRate,
   double SumLimit, double[] SpectrumFrequencies, double[] SpectrumAmplitudes, double InitialSpan,
-  IReadOnlyList<PeakLabel> Peaks)` in `ViewModels/`, `record PeakLabel(double Frequency, double Amplitude, string Text)`.
+  IReadOnlyList<PeakLabel> Peaks)` in `ViewModels/`, `record PeakLabel(double Frequency, double Amplitude, string Text, int Number)`; `Number` is 1 … 4
+  in the order of `Peaks` (largest first).
   `InitialSpan` comes from `SignalView.InitialSpan` (Core) for the snapshot components and duration.
-  `Peaks` come from `PeakFinder.Find` (Core), called in `MainViewModel` after `await` (one pass, a few ms; the
+  `Peaks` come from `PeakFinder.Find(spectrum, duration)` (Core) with the snapshot duration, called in `MainViewModel` after `await` (one pass, a few ms; the
   `SignalAnalysis` contract does not change). Label text: "<frequency> Hz · <amplitude>", both "0.###",
   e.g. "440.002 Hz · 0.998"; the same order as `PeakFinder` returns.
   `SumLimit` is the sum of the amplitudes (fixed Y axis of the top chart). `null` means empty charts.
@@ -103,6 +104,8 @@
 - `IReadOnlyList<string> NyquistWarnings`: one line per card whose frequency is above Nyquist
   (`Aliasing.IsAboveNyquist`, `Aliasing.ApparentFrequency` from Core; the UI calculates nothing):
   "Signal 3: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing)."
+  A card exactly at Nyquist (`Aliasing.IsAtNyquist`) gets its own line, in the same list and card order:
+  "Signal 1: 5000 Hz is exactly the Nyquist frequency. Its samples depend on the phase: at 0° they are all zero."
   Recomputed at once after every event that can start a calculation (card commit, sample rate commit, add, remove)
   and when a card's errors change (`ErrorsChanged`), not after the calculation. Without `ErrorsChanged` a warning
   would stay while the field shows an error, and would not come back when the field is fixed to its last valid value
@@ -144,7 +147,7 @@
 - `PhaseHint` is a grey `TextBlock` under the phase field, collapsed while it is ""
 - Status bar: `StatusText`, `SampleCountText`, `SpectrumStepText`, and the "Cancel calculation" button
   (`CancelCalculationCommand`), visible only while `IsCalculating`
-- The charts are placeholders until UI-3c: a titled empty area for each. Session buttons come with the session step
+- Each chart is a `WpfPlot` with a title and a "Reset zoom" button. Session buttons come with the session step
 
 ## Charts (ScottPlot)
 - Charts are updated only via attached behaviors (`Behaviors/` folder).
@@ -153,6 +156,27 @@
   ScottPlot 4 has a different API (for example `plot.AddSignal(...)` in 4 vs `plot.Add.Signal(...)` in 5):
   never follow ScottPlot 4 examples
 - Signals can have millions of points: use the Signal plot type (made for evenly spaced data), not Scatter
+- The spectrum is a Signal plot too (evenly spaced, `Period` = the spectrum step), with the built-in markers
+  shown when zoomed in. Not `Lollipop`: up to 2 million points, one line each, would make zoom and pan slow
+- Before using a ScottPlot member, check it exists in the installed version (5.1.59): the package XML docs
+  in the NuGet cache. Do not guess member names
+- Two attached behaviors in `Behaviors/`: `SumChart.Data` and `SpectrumChart.Data` (type `ChartData`), set on a
+  `WpfPlot` and bound to `Charts`. On a change: clear the plot; for null refresh an empty plot; otherwise add the
+  Signal, axis labels, limits (and peak texts for the spectrum) and call `Refresh()`
+- Top chart: X label "Time, s", Y label "Value"; `Period` = 1 / `SampleRate`; initial view X 0 … `InitialSpan`,
+  Y ±`SumLimit` × 1.05
+- Bottom chart: X label "Frequency, Hz", Y label "Amplitude"; initial view X 0 … the last spectrum frequency
+  (Nyquist), Y 0 … largest amplitude × 1.1 (0 … 1 if all are 0); for each `PeakLabel` only its `Number` just
+  above its point. The full texts are a list "1: <Text>" in the Spectrum header (XAML, bound to `Charts.Peaks`),
+  not on the chart: full texts overlap when peaks are close
+- "Reset zoom" (a button in each chart header) returns to the initial view above, not to "fit all data".
+  The behavior keeps the initial view of its plot; the button finds the plot through an attached property
+  (e.g. `ResetZoom.Plot="{Binding ElementName=SumPlot}"`). No code-behind
+- Mouse zoom and pan: the `WpfPlot` defaults
+- Axis labels are set in XAML through `Behaviors/ChartAxes.XLabel` / `YLabel`, so they show on empty charts too
+- Tick labels of all axes use "0.##########" with `CultureInfo.InvariantCulture` (no thousands separators: "4800",
+  not "4,800" or "4.800"; the ScottPlot default follows the Windows settings). Not "0.###": time ticks can be
+  0.00002 s, and 3 decimals would show "0" or the same label twice
 
 ## Key UI rules (details in `docs/ui-spec.md`)
 - Two charts in one window: the sum of up to 4 sine waves on top, its spectrum below

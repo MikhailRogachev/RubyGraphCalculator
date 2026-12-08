@@ -4,6 +4,8 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RubyGraphCalculator.UI.ViewModels"
+        xmlns:behaviors="clr-namespace:RubyGraphCalculator.UI.Behaviors"
+        xmlns:scottplot="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="RubyGraphCalculator"
@@ -108,6 +110,39 @@
                     <Setter Property="Visibility" Value="Collapsed" />
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- "Reset zoom" in a chart header, right of the title. -->
+        <Style x:Key="ResetZoomButton" TargetType="Button">
+            <Setter Property="Content" Value="Reset zoom" />
+            <Setter Property="Padding" Value="8,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!--
+            The peak list in the Spectrum header: "1: <Text>" for each peak, wrapping when it does not fit.
+            Bound to Charts.Peaks: while Charts is null the path has a null step, which WPF treats as "no value"
+            (an empty list), not as a binding error.
+        -->
+        <Style x:Key="PeakList" TargetType="ItemsControl">
+            <Setter Property="Margin" Value="12,0,12,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate DataType="{x:Type vm:PeakLabel}">
+                        <TextBlock Margin="0,0,16,0">
+                            <Run Text="{Binding Number, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" />
+                        </TextBlock>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="ChartFrame" TargetType="Border">
@@ -240,7 +275,7 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Charts: placeholders until the ScottPlot step, equal height. -->
+        <!-- Charts: equal height; drawn only by the attached behaviors, bound to the same Charts. -->
         <Grid Margin="10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
@@ -250,15 +285,32 @@
 
             <Border Grid.Row="0" Style="{StaticResource ChartFrame}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Sum of signals" Style="{StaticResource SectionTitle}" />
-                    <Border x:Name="SumChartArea" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ResetZoomButton}"
+                                behaviors:ResetZoom.Plot="{Binding ElementName=SumPlot}" />
+                        <TextBlock Text="Sum of signals" Style="{StaticResource SectionTitle}"
+                                   Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <scottplot:WpfPlot x:Name="SumPlot"
+                                       behaviors:ChartAxes.XLabel="Time, s"
+                                       behaviors:ChartAxes.YLabel="Value"
+                                       behaviors:SumChart.Data="{Binding Charts}" />
                 </DockPanel>
             </Border>
 
             <Border Grid.Row="2" Style="{StaticResource ChartFrame}">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Spectrum" Style="{StaticResource SectionTitle}" />
-                    <Border x:Name="SpectrumChartArea" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource ResetZoomButton}"
+                                behaviors:ResetZoom.Plot="{Binding ElementName=SpectrumPlot}" />
+                        <TextBlock DockPanel.Dock="Left" Text="Spectrum" Style="{StaticResource SectionTitle}"
+                                   Margin="0" VerticalAlignment="Center" />
+                        <ItemsControl ItemsSource="{Binding Charts.Peaks}" Style="{StaticResource PeakList}" />
+                    </DockPanel>
+                    <scottplot:WpfPlot x:Name="SpectrumPlot"
+                                       behaviors:ChartAxes.XLabel="Frequency, Hz"
+                                       behaviors:ChartAxes.YLabel="Amplitude"
+                                       behaviors:SpectrumChart.Data="{Binding Charts}" />
                 </DockPanel>
             </Border>
         </Grid>

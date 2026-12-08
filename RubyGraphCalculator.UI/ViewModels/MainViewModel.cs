@@ -233,7 +233,8 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>
     /// Recomputes the Nyquist warnings at once, without waiting for the calculation: cards with errors are skipped,
-    /// the last valid sample rate and the current card numbers are used. Always a new list.
+    /// the last valid sample rate and the current card numbers are used. One line per card above or exactly at
+    /// Nyquist, in card order. Always a new list.
     /// </summary>
     private void UpdateNyquistWarnings()
     {
@@ -242,15 +243,27 @@ public sealed class MainViewModel : ViewModelBase
         foreach (var card in Signals)
         {
             var component = card.ToComponent();
-            if (component is null || !Aliasing.IsAboveNyquist(component.Frequency, _sampleRate))
+            if (component is null)
             {
                 continue;
             }
 
-            var apparent = Aliasing.ApparentFrequency(component.Frequency, _sampleRate);
-            warnings.Add(
-                $"Signal {card.Number}: {FormatNumber(component.Frequency)} Hz is above the Nyquist frequency " +
-                $"({FormatNumber(_sampleRate / 2.0)} Hz). In the spectrum it appears at {FormatNumber(apparent)} Hz (aliasing).");
+            var frequency = component.Frequency;
+
+            if (Aliasing.IsAtNyquist(frequency, _sampleRate))
+            {
+                // Two samples per period hit the same points of every period: at 0° the zero crossings.
+                warnings.Add(
+                    $"Signal {card.Number}: {FormatNumber(frequency)} Hz is exactly the Nyquist frequency. " +
+                    "Its samples depend on the phase: at 0° they are all zero.");
+            }
+            else if (Aliasing.IsAboveNyquist(frequency, _sampleRate))
+            {
+                var apparent = Aliasing.ApparentFrequency(frequency, _sampleRate);
+                warnings.Add(
+                    $"Signal {card.Number}: {FormatNumber(frequency)} Hz is above the Nyquist frequency " +
+                    $"({FormatNumber(_sampleRate / 2.0)} Hz). In the spectrum it appears at {FormatNumber(apparent)} Hz (aliasing).");
+            }
         }
 
         NyquistWarnings = warnings.AsReadOnly();
@@ -307,7 +320,7 @@ public sealed class MainViewModel : ViewModelBase
                 analysis.Spectrum.Frequencies,
                 analysis.Spectrum.Amplitudes,
                 SignalView.InitialSpan(components, duration),
-                CreatePeakLabels(analysis.Spectrum));
+                CreatePeakLabels(analysis.Spectrum, duration));
             StatusText = ReadyStatus;
         }
         catch (OperationCanceledException exception)
@@ -335,16 +348,20 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Labels of the spectrum peaks in the order <see cref="PeakFinder.Find"/> returns them:
-    /// "&lt;frequency&gt; Hz · &lt;amplitude&gt;", both with "0.###".
+    /// Labels of the spectrum peaks in the order <see cref="PeakFinder.Find"/> returns them (largest first):
+    /// "&lt;frequency&gt; Hz · &lt;amplitude&gt;", both with "0.###", numbered 1 … 4 in that order.
     /// </summary>
-    /// <remarks>Runs on the UI thread after the await: one pass over the spectrum, a few milliseconds.</remarks>
-    private static PeakLabel[] CreatePeakLabels(AmplitudeSpectrum spectrum) =>
-        PeakFinder.Find(spectrum)
-            .Select(peak => new PeakLabel(
+    /// <remarks>
+    /// Runs on the UI thread after the await: one pass over the spectrum, a few milliseconds.
+    /// The snapshot duration lets <see cref="PeakFinder"/> drop the side lobes of zero-padding.
+    /// </remarks>
+    private static PeakLabel[] CreatePeakLabels(AmplitudeSpectrum spectrum, double duration) =>
+        PeakFinder.Find(spectrum, duration)
+            .Select((peak, index) => new PeakLabel(
                 peak.Frequency,
                 peak.Amplitude,
-                $"{FormatNumber(peak.Frequency)} Hz · {FormatNumber(peak.Amplitude)}"))
+                $"{FormatNumber(peak.Frequency)} Hz · {FormatNumber(peak.Amplitude)}",
+                index + 1))
             .ToArray();
 
     private void SetCalculating(bool isCalculating)

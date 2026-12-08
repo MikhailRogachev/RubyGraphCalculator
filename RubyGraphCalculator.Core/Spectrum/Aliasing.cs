@@ -5,6 +5,22 @@ namespace RubyGraphCalculator.Core.Spectrum;
 /// <summary>Where a sampled frequency appears in the spectrum (aliasing above the Nyquist frequency).</summary>
 public static class Aliasing
 {
+    /// <summary>
+    /// True only when <paramref name="frequency"/> is exactly sampleRate / 2. The samples of such a sine are
+    /// A·sin(πn + phase): at 0° all are 0, at 90° they alternate ±A.
+    /// </summary>
+    /// <param name="frequency">Frequency in Hz, from 40 to 30 000.</param>
+    /// <param name="sampleRate">Sample rate in Hz, from 1 000 to 192 000.</param>
+    /// <exception cref="ArgumentException">A value is outside its range, NaN or infinity.</exception>
+    public static bool IsAtNyquist(double frequency, int sampleRate)
+    {
+        Validate(frequency, sampleRate);
+
+        // Exact comparison on purpose: sampleRate / 2.0 is exact in double (an int halved), and so is user input
+        // like 5000 or 22050.5. A tolerance would also warn for 4999.999 Hz, whose samples do not repeat.
+        return frequency == sampleRate / 2.0;
+    }
+
     /// <summary>True when <paramref name="frequency"/> is above sampleRate / 2; exactly at Nyquist → false.</summary>
     /// <param name="frequency">Frequency in Hz, from 40 to 30 000.</param>
     /// <param name="sampleRate">Sample rate in Hz, from 1 000 to 192 000.</param>

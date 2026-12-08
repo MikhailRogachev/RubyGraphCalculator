@@ -59,9 +59,12 @@ The UI language is English.
 
 - X axis: 0 to sample rate / 2 (Nyquist frequency), in Hz, linear.
 - Y axis: 0 to the largest amplitude with a small margin.
-- Drawn as vertical lines from the axis to each value (stem plot), so individual spectrum points
-  and spectral leakage are visible.
-- Peak labels "<frequency> Hz · <amplitude>": at most 4 peaks, only peaks above 10 % of the largest one.
+- Drawn as a Signal plot (the spectrum points are evenly spaced), with a marker on each point when zoomed in,
+  so individual spectrum points and spectral leakage are visible. Not a stem plot: a spectrum has up to 2 million
+  points, and one line per point would make zoom and pan slow. Stems for the visible range only may come later.
+- Peaks: at most 4, only above 10 % of the largest one (side lobes of zero-padding are not peaks).
+  Each peak gets its number ("1" … "4", largest first) just above it on the chart; the chart header lists
+  "1: <frequency> Hz · <amplitude>" for each. Full texts on the chart would overlap when peaks are close.
 
 ### Both charts
 
@@ -75,6 +78,9 @@ The UI language is English.
   It names the signal and the frequency, for example:
   "Signal 3: 6000 Hz is above the Nyquist frequency (5000 Hz). In the spectrum it appears at 4000 Hz (aliasing)."
 - The signal is still generated; the spectrum shows the alias.
+- If a signal's frequency is exactly sample rate / 2, a warning explains that the result depends on the phase:
+  "Signal 1: 5000 Hz is exactly the Nyquist frequency. Its samples depend on the phase: at 0° they are all zero."
+  Two samples per period hit the same points of every period: at 0° the zero crossings, at 90° the peaks.
 
 ## 7. When the charts update
 

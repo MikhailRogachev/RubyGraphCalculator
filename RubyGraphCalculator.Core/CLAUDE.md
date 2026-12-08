@@ -59,12 +59,18 @@
   its Exp/FromPolarCoordinates call Math.Sin/Math.Cos internally. Twiddle factors e^(−2πik/M) use `Trig.Sin`/`Trig.Cos`
 - Normalization uses the original length N (not M): amplitude = 2·|Xₖ| / N for 0 < k < M/2,
   and |Xₖ| / N for k = 0 and k = M/2 (no factor 2 at 0 Hz and at Nyquist)
-- A sine wave with amplitude A gives a peak of exactly A only when N is a power of two (no padding) and its
-  frequency falls exactly on a spectrum point. With zero-padding the peak is close to A (within 1 %),
-  because the padded signal no longer holds a whole number of periods.
+- A sine wave with amplitude A gives a peak of exactly A only when its frequency falls exactly on a spectrum point
+  of an unpadded signal (N a power of two, a whole number of periods). Otherwise the peak is lower, depending on
+  the distance d (Hz) from the frequency to the nearest spectrum point: about A · sinc(d · duration), where
+  sinc(x) = sin(πx) / (πx). Examples: 200 Hz, 10000 Hz, 1 s → d ≈ 0.195 Hz → ≈ 0.939 A; the worst case (half a
+  spectrum step from a point) is about 15 % lower. This is expected (scalloping), not a bug: never "fix" the FFT
+  to bring such peaks to A. Tests that expect a peak close to A must use frequencies on spectrum points
   If the frequency falls between spectrum points, the energy leaks into neighbouring points (spectral leakage) -
   this is expected behaviour, not a bug
 - Core does not throw for frequencies above Nyquist. It exposes the Nyquist frequency so the UI can warn
+- `Spectrum/Aliasing` (static): `IsAtNyquist(frequency, sampleRate)` is true only when frequency == sampleRate / 2
+  exactly (user input like 5000 at 10000 Hz or 22050.5 at 44101 Hz is exact in double). The samples of such a sine
+  are A·sin(πn + phase): at 0° all are 0, at 90° they alternate ±A. Same validation as `IsAboveNyquist`
 - `Spectrum/Aliasing` (static): `IsAboveNyquist(frequency, sampleRate)` is true only when frequency > sampleRate / 2
   (exactly at Nyquist → false). `ApparentFrequency(frequency, sampleRate)` is where the frequency appears in the
   spectrum: r = frequency mod sampleRate; r if r ≤ sampleRate / 2, otherwise sampleRate − r
@@ -74,13 +80,17 @@
   the top chart shows first: 5 periods of the lowest frequency, but not more than the signal: min(5 / fmin, duration)
   (40 Hz → 0.125 s; 440 Hz → 5/440 s; 40 Hz with duration 0.1 → 0.1). Components and duration are validated
   like in `Sum` (invalid → `ArgumentException`)
-- `Spectrum/PeakFinder.Find(AmplitudeSpectrum spectrum)` returns `IReadOnlyList<SpectrumPeak>`,
+- `Spectrum/PeakFinder.Find(AmplitudeSpectrum spectrum, double? signalDuration = null)` returns `IReadOnlyList<SpectrumPeak>`,
   `record SpectrumPeak(double Frequency, double Amplitude)` in `Spectrum/`. Rules:
   - a point is a peak when it is strictly greater than its left neighbour and not less than its right one
     (on a flat top of equal points only the leftmost is a peak). A missing neighbour counts as lower:
     the first point (0 Hz) is a peak when it is not less than its right neighbour, the last point (Nyquist)
     when it is strictly greater than its left one. So a flat top that starts at 0 Hz still gets one peak at 0 Hz
   - only peaks strictly above 10 % of the largest amplitude; at most 4
+  - side lobes: zero-padding turns one sine into a main peak with side lobes (about 22 %, 13 %, 9 % of it)
+    within about 3 / duration Hz. With `signalDuration` set, peaks are taken largest first, and a peak closer than
+    3 / signalDuration Hz to an already taken peak is dropped (before the cut to 4). Without it (null) there is no
+    such rule (hand-made spectra). An invalid duration → `ArgumentException` (same range as signals)
   - ordered by amplitude, largest first; equal amplitudes by frequency, lowest first
   - a spectrum of zeros has no peaks; null → `ArgumentNullException`
 - Cancellation: `Sum` and `Fft.Compute` take an optional last parameter `CancellationToken cancellationToken = default`.
