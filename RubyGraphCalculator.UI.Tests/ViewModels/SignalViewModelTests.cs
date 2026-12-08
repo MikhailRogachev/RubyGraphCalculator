@@ -1,4 +1,5 @@
 using RubyGraphCalculator.Core.Angles;
+using RubyGraphCalculator.UI.Services;
 using RubyGraphCalculator.UI.ViewModels;
 
 namespace RubyGraphCalculator.UI.Tests.ViewModels;
@@ -748,5 +749,130 @@ public sealed class SignalViewModelTests
         card.PhaseText = text;
 
         Assert.That(card.PhaseHint, Is.EqualTo(expectedHint));
+    }
+
+    // ===== Session state =====
+
+    [Test]
+    public void GetState_NewCard_DefaultTexts()
+    {
+        var card = CreateCard();
+
+        Assert.That(card.GetState(), Is.EqualTo(new SignalState("440", "1", "0", false, false)));
+    }
+
+    [Test]
+    public void GetState_450DegreesShownInRadians_SavedAsEntered()
+    {
+        var card = CreateCard();
+        card.PhaseText = "450";
+        card.IsPhaseInRadians = true;
+
+        Assert.That(card.GetState(), Is.EqualTo(new SignalState("440", "1", "450", false, true)));
+    }
+
+    [Test]
+    public void GetState_TextsAsTyped()
+    {
+        var card = CreateCard();
+        card.FrequencyText = "1e3";
+        card.AmplitudeText = "2.50";
+
+        Assert.That(card.GetState(), Is.EqualTo(new SignalState("1e3", "2.50", "0", false, false)));
+    }
+
+    [Test]
+    public void Restore_450DegreesShownInRadians_ShowsRadiansAndSwitchesBackTo450()
+    {
+        var card = CreateCard();
+
+        card.Restore(new SignalState("440", "1", "450", false, true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.IsPhaseInRadians, Is.True);
+            Assert.That(card.PhaseText, Is.EqualTo("7.854"));
+        });
+
+        card.IsPhaseInDegrees = true;
+
+        Assert.That(card.PhaseText, Is.EqualTo("450"));
+    }
+
+    [Test]
+    public void Restore_RadiansShownInDegrees_ShowsDegreesAndSwitchesBack()
+    {
+        var card = CreateCard();
+
+        card.Restore(new SignalState("440", "1", "1.5", true, false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.IsPhaseInDegrees, Is.True);
+            Assert.That(card.PhaseText, Is.EqualTo("85.944"));
+        });
+
+        card.IsPhaseInRadians = true;
+
+        Assert.That(card.PhaseText, Is.EqualTo("1.5"));
+    }
+
+    [Test]
+    public void Restore_SetsTextsAndComponent()
+    {
+        var card = CreateCard();
+
+        card.Restore(new SignalState("1e3", "2.5", "90", false, false));
+
+        var component = card.ToComponent();
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.FrequencyText, Is.EqualTo("1e3"));
+            Assert.That(card.AmplitudeText, Is.EqualTo("2.5"));
+            Assert.That(card.PhaseText, Is.EqualTo("90"));
+            Assert.That(card.IsPhaseInDegrees, Is.True);
+            Assert.That(component, Is.Not.Null);
+            Assert.That(component!.Frequency, Is.EqualTo(1000.0).Within(Tolerance));
+            Assert.That(component.Amplitude, Is.EqualTo(2.5).Within(Tolerance));
+            Assert.That(component.Phase.Degrees, Is.EqualTo(90.0).Within(Tolerance));
+        });
+    }
+
+    [Test]
+    public void Restore_ThenGetState_SameState()
+    {
+        var card = CreateCard();
+        var state = new SignalState("1e3", "0.5", "1.5", true, false);
+
+        card.Restore(state);
+
+        Assert.That(card.GetState(), Is.EqualTo(new SignalState("1e3", "0.5", "1.5", true, false)));
+    }
+
+    [Test]
+    public void Restore_RaisesNoValueCommitted()
+    {
+        var card = CreateCard();
+        var counter = new CommitCounter(card);
+
+        card.Restore(new SignalState("1000", "2.5", "450", false, true));
+
+        Assert.That(counter.Count, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Restore_InvalidText_ErrorShown()
+    {
+        var card = CreateCard();
+
+        card.Restore(new SignalState("abc", "1", "0", false, false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(card.FrequencyText, Is.EqualTo("abc"));
+            Assert.That(ErrorsOf(card, Frequency), Is.EqualTo(new[] { "Enter a number" }));
+            Assert.That(card.HasErrors, Is.True);
+            Assert.That(card.ToComponent(), Is.Null);
+        });
     }
 }

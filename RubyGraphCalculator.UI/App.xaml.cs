@@ -32,9 +32,17 @@ public partial class App : Application
         base.OnStartup(e);
 
         var service = new SignalAnalysisService();
-        var viewModel = new MainViewModel(service, Log.ForContext<MainViewModel>());
+        var store = new JsonSessionStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "RubyGraphCalculator",
+            "data"));
+        var viewModel = new MainViewModel(
+            service, Log.ForContext<MainViewModel>(), store, new MessageBoxDialogService());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
+
+        // After Show: a load error message is then owned by the visible window.
+        viewModel.LoadSession();
     }
 
     /// <inheritdoc />

@@ -159,6 +159,17 @@
   the file exists; the screen is not touched
 - On start `App.OnStartup` creates the store and the dialog service and calls `MainViewModel.LoadSession()`:
   a loaded session restores the cards and calculates at once; `Error` → Show a message, log a Warning, clean screen
+- Restoring a card: `SignalViewModel.Restore(SignalState)` parses the texts the normal way (errors are shown) but
+  never raises `ValueCommitted`; then it sets the shown phase unit. `LoadSession()` creates all cards and starts
+  one calculation at the end (none if any field has an error, as with normal input)
+- With no saved session the reference for "Unsaved changes" is the default state ("10000", "1", no cards): any
+  difference, even only the sample rate, counts as a change and is asked about on closing
+- `SessionStatusText` ("Unsaved changes" or "") is recomputed after every change: any field text, a phase unit
+  switch, add, remove, Clear screen, save, load, Delete saved session
+- Save fails (`IOException` or `UnauthorizedAccessException`) → Show("The session could not be saved: <reason>"),
+  log an Error, `CanClose()` returns false (the window stays open: the user chose to save)
+- Messages: load error on start → "The saved session could not be loaded: <Error>" (and a Warning in the log);
+  delete error → "The saved session could not be deleted: <reason>" (and an Error in the log)
 
 ## Main window view (`Views/MainWindow.xaml`)
 - Title "RubyGraphCalculator"; Width 1280, Height 800, MinWidth 1024, MinHeight 768. Layout from `docs/ui-spec.md` section 1:

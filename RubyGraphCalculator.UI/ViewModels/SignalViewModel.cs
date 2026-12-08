@@ -4,6 +4,7 @@ using RubyGraphCalculator.Core.Angles;
 using RubyGraphCalculator.Core.Contracts;
 using RubyGraphCalculator.Core.Signals;
 using RubyGraphCalculator.UI.Commands;
+using RubyGraphCalculator.UI.Services;
 using static System.FormattableString;
 
 namespace RubyGraphCalculator.UI.ViewModels;
@@ -41,6 +42,9 @@ public sealed class SignalViewModel : ViewModelBase
     private string _phaseEnteredText;
 
     private bool _isPhaseInRadians;
+
+    // True while Restore fills the card: no ValueCommitted then.
+    private bool _isRestoring;
 
     /// <summary>Creates a card with the working values 440 Hz, amplitude 1 and phase 0°.</summary>
     /// <param name="remove">Called with this card when the user removes it.</param>
@@ -198,6 +202,47 @@ public sealed class SignalViewModel : ViewModelBase
         HasErrors ? null : new SineComponent(_frequency, _amplitude, PhaseAngle);
 
     /// <summary>
+    /// The card as it should be saved: the texts, the phase as entered with its unit, and the shown unit.
+    /// </summary>
+    /// <remarks>
+    /// While the phase field has an error its text is saved as it is, in the shown unit: the saved state then
+    /// differs from a valid one, so the change is noticed.
+    /// </remarks>
+    public SignalState GetState() =>
+        HasErrorsFor(nameof(PhaseText))
+            ? new SignalState(_frequencyText, _amplitudeText, _phaseText, _isPhaseInRadians, _isPhaseInRadians)
+            : new SignalState(_frequencyText, _amplitudeText, _phaseEnteredText, _isPhaseValueInRadians, _isPhaseInRadians);
+
+    /// <summary>
+    /// Fills the card from a saved state: the texts are parsed the normal way (errors are shown),
+    /// then the shown phase unit is set. Never raises <see cref="ValueCommitted"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
+    public void Restore(SignalState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        _isRestoring = true;
+        try
+        {
+            FrequencyText = state.FrequencyText;
+            AmplitudeText = state.AmplitudeText;
+
+            // The phase is entered in its own unit first, then shown in the saved unit, as if the user switched:
+            // switching back shows the entered text again.
+            _isPhaseInRadians = state.IsPhaseEnteredInRadians;
+            PhaseText = state.PhaseText;
+            OnPropertyChanged(nameof(IsPhaseInDegrees));
+            OnPropertyChanged(nameof(IsPhaseInRadians));
+            SetPhaseUnit(state.IsPhaseShownInRadians);
+        }
+        finally
+        {
+            _isRestoring = false;
+        }
+    }
+
+    /// <summary>
     /// Step 1 (<see cref="NumberInput"/>): the text must be a finite number.
     /// Step 2: <paramref name="check"/> (Core) must accept it; the message comes from <see cref="RangeErrorMessages"/>.
     /// Reports the error of <paramref name="propertyName"/> or clears it.
@@ -262,5 +307,11 @@ public sealed class SignalViewModel : ViewModelBase
 
     private static double Round3(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
 
-    private void OnValueCommitted() => ValueCommitted?.Invoke(this, EventArgs.Empty);
+    private void OnValueCommitted()
+    {
+        if (!_isRestoring)
+        {
+            ValueCommitted?.Invoke(this, EventArgs.Empty);
+        }
+    }
 }
