@@ -70,6 +70,19 @@
   spectrum: r = frequency mod sampleRate; r if r ≤ sampleRate / 2, otherwise sampleRate − r
   (6000 Hz at 10000 Hz → 4000 Hz; 12000 → 2000; 25000 → 5000). Both validate frequency and sampleRate with
   `SignalValidator` (out of range → `ArgumentException`)
+- `Signals/SignalView.InitialSpan(IReadOnlyList<SineComponent> components, double duration)` is the time span
+  the top chart shows first: 5 periods of the lowest frequency, but not more than the signal: min(5 / fmin, duration)
+  (40 Hz → 0.125 s; 440 Hz → 5/440 s; 40 Hz with duration 0.1 → 0.1). Components and duration are validated
+  like in `Sum` (invalid → `ArgumentException`)
+- `Spectrum/PeakFinder.Find(AmplitudeSpectrum spectrum)` returns `IReadOnlyList<SpectrumPeak>`,
+  `record SpectrumPeak(double Frequency, double Amplitude)` in `Spectrum/`. Rules:
+  - a point is a peak when it is strictly greater than its left neighbour and not less than its right one
+    (on a flat top of equal points only the leftmost is a peak). A missing neighbour counts as lower:
+    the first point (0 Hz) is a peak when it is not less than its right neighbour, the last point (Nyquist)
+    when it is strictly greater than its left one. So a flat top that starts at 0 Hz still gets one peak at 0 Hz
+  - only peaks strictly above 10 % of the largest amplitude; at most 4
+  - ordered by amplitude, largest first; equal amplitudes by frequency, lowest first
+  - a spectrum of zeros has no peaks; null → `ArgumentNullException`
 - Cancellation: `Sum` and `Fft.Compute` take an optional last parameter `CancellationToken cancellationToken = default`.
   Existing calls do not change. Arguments are validated first (invalid input → `ArgumentException` even if cancelled).
   `Sum` checks the token every 4096 samples (including sample 0); `Fft.Compute` every 4096 twiddle factors

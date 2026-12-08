@@ -305,7 +305,9 @@ public sealed class MainViewModel : ViewModelBase
                 sampleRate,
                 components.Sum(component => component.Amplitude),
                 analysis.Spectrum.Frequencies,
-                analysis.Spectrum.Amplitudes);
+                analysis.Spectrum.Amplitudes,
+                SignalView.InitialSpan(components, duration),
+                CreatePeakLabels(analysis.Spectrum));
             StatusText = ReadyStatus;
         }
         catch (OperationCanceledException exception)
@@ -331,6 +333,19 @@ public sealed class MainViewModel : ViewModelBase
             SetCalculating(false);
         }
     }
+
+    /// <summary>
+    /// Labels of the spectrum peaks in the order <see cref="PeakFinder.Find"/> returns them:
+    /// "&lt;frequency&gt; Hz · &lt;amplitude&gt;", both with "0.###".
+    /// </summary>
+    /// <remarks>Runs on the UI thread after the await: one pass over the spectrum, a few milliseconds.</remarks>
+    private static PeakLabel[] CreatePeakLabels(AmplitudeSpectrum spectrum) =>
+        PeakFinder.Find(spectrum)
+            .Select(peak => new PeakLabel(
+                peak.Frequency,
+                peak.Amplitude,
+                $"{FormatNumber(peak.Frequency)} Hz · {FormatNumber(peak.Amplitude)}"))
+            .ToArray();
 
     private void SetCalculating(bool isCalculating)
     {

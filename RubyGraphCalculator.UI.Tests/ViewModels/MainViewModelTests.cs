@@ -1401,4 +1401,113 @@ public sealed class MainViewModelTests
             Assert.That(changed, Does.Contain(nameof(MainViewModel.SpectrumStepText)));
         });
     }
+
+    // ===== Chart data: initial span and peak labels =====
+
+    /// <summary>
+    /// A hand-made spectrum with two peaks: 440.0021 Hz (0.6) and the last point 880.004 Hz (0.99812).
+    /// The larger one has the higher frequency, so PeakFinder order differs from the order of the points.
+    /// </summary>
+    private static SignalAnalysis CreatePeakAnalysis() =>
+        new(
+            new Signal([0.0, 0.0001, 0.0002], [0.0, 0.5, 1.0]),
+            new AmplitudeSpectrum(
+                [0.0, 220.001, 440.0021, 660.003, 880.004],
+                [0.0, 0.05, 0.6, 0.1, 0.99812],
+                880.004));
+
+    [Test]
+    public void Charts_OneCard_InitialSpanIsFivePeriodsOfItsFrequency()
+    {
+        var viewModel = CreateViewModel();
+
+        AddCard(viewModel);
+
+        Assert.That(viewModel.Charts!.InitialSpan, Is.EqualTo(5.0 / 440.0).Within(1e-9));
+    }
+
+    [Test]
+    public void Charts_TwoCards_InitialSpanUsesLowestFrequencyOfSnapshot()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        var second = AddCard(viewModel);
+
+        second.FrequencyText = "1000";
+
+        Assert.That(viewModel.Charts!.InitialSpan, Is.EqualTo(5.0 / 440.0).Within(1e-9));
+    }
+
+    [Test]
+    public void Charts_LowestFrequencyChanged_InitialSpanFollows()
+    {
+        var viewModel = CreateViewModel();
+        AddCard(viewModel);
+        var second = AddCard(viewModel);
+
+        second.FrequencyText = "250";
+
+        Assert.That(viewModel.Charts!.InitialSpan, Is.EqualTo(0.02).Within(1e-9));
+    }
+
+    // 5 / 40 Hz = 0.125 s is longer than the signal: the whole signal is shown.
+    [Test]
+    public void Charts_SignalShorterThanFivePeriods_InitialSpanIsDuration()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.DurationText = "0.1";
+        var card = AddCard(viewModel);
+
+        card.FrequencyText = "40";
+
+        Assert.That(viewModel.Charts!.InitialSpan, Is.EqualTo(0.1).Within(1e-9));
+    }
+
+    [Test]
+    public void Charts_HandMadeSpectrum_PeakTextsInPeakFinderOrder()
+    {
+        var viewModel = CreateViewModel();
+        _nextResult = () => Task.FromResult(CreatePeakAnalysis());
+
+        AddCard(viewModel);
+
+        Assert.That(
+            viewModel.Charts!.Peaks.Select(peak => peak.Text),
+            Is.EqualTo(new[] { "880.004 Hz · 0.998", "440.002 Hz · 0.6" }));
+    }
+
+    // The label is placed at the exact point, only the text is rounded.
+    [Test]
+    public void Charts_HandMadeSpectrum_PeakPositionsAreExactValues()
+    {
+        var viewModel = CreateViewModel();
+        _nextResult = () => Task.FromResult(CreatePeakAnalysis());
+
+        AddCard(viewModel);
+
+        var peaks = viewModel.Charts!.Peaks;
+        Assert.That(peaks, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(peaks[0].Frequency, Is.EqualTo(880.004).Within(1e-9));
+            Assert.That(peaks[0].Amplitude, Is.EqualTo(0.99812).Within(1e-9));
+            Assert.That(peaks[1].Frequency, Is.EqualTo(440.0021).Within(1e-9));
+            Assert.That(peaks[1].Amplitude, Is.EqualTo(0.6).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public void Charts_ZeroSpectrum_NoPeaks()
+    {
+        var viewModel = CreateViewModel();
+        _nextResult = () => Task.FromResult(CreateStatusBarAnalysis());
+
+        AddCard(viewModel);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.Charts, Is.Not.Null, "precondition");
+            Assert.That(viewModel.Charts!.Peaks, Is.Empty);
+        });
+    }
 }

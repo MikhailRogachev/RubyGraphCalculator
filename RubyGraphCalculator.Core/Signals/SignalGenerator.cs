@@ -51,9 +51,9 @@ public static class SignalGenerator
         double duration,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(components);
-
-        LimitCheckGuard.ThrowIfInvalid(SignalValidator.CheckComponentCount(components.Count), nameof(components));
+        ValidateComponents(components);
+        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckSampleRate(sampleRate), nameof(sampleRate));
+        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckDuration(duration), nameof(duration));
 
         // Copied into arrays once so the hot loop below reads plain doubles.
         var frequencies = new double[components.Count];
@@ -62,28 +62,10 @@ public static class SignalGenerator
 
         for (var k = 0; k < components.Count; k++)
         {
-            var component = components[k]
-                ?? throw new ArgumentException($"Component {k} is null.", nameof(components));
-
-            LimitCheckGuard.ThrowIfOutOfRange(
-                SignalValidator.CheckFrequency(component.Frequency),
-                $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
-            LimitCheckGuard.ThrowIfOutOfRange(
-                SignalValidator.CheckAmplitude(component.Amplitude),
-                $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
-
-            if (component.Phase is null)
-            {
-                throw new ArgumentNullException($"{nameof(components)}[{k}].{nameof(SineComponent.Phase)}");
-            }
-
-            frequencies[k] = component.Frequency;
-            amplitudes[k] = component.Amplitude;
-            phases[k] = component.Phase.Radians;
+            frequencies[k] = components[k].Frequency;
+            amplitudes[k] = components[k].Amplitude;
+            phases[k] = components[k].Phase.Radians;
         }
-
-        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckSampleRate(sampleRate), nameof(sampleRate));
-        LimitCheckGuard.ThrowIfOutOfRange(SignalValidator.CheckDuration(duration), nameof(duration));
 
         var count = (int)Math.Floor(duration * sampleRate + SampleCountEpsilon);
         var time = new double[count];
@@ -116,5 +98,35 @@ public static class SignalGenerator
         }
 
         return new Signal(time, values);
+    }
+
+    /// <summary>
+    /// Checks the components of a sum: 1 to 4, none null, each frequency and amplitude in range, each phase set.
+    /// Shared by <see cref="Sum"/> and <see cref="SignalView.InitialSpan"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list or one of its components is invalid.</exception>
+    internal static void ValidateComponents(IReadOnlyList<SineComponent> components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+
+        LimitCheckGuard.ThrowIfInvalid(SignalValidator.CheckComponentCount(components.Count), nameof(components));
+
+        for (var k = 0; k < components.Count; k++)
+        {
+            var component = components[k]
+                ?? throw new ArgumentException($"Component {k} is null.", nameof(components));
+
+            LimitCheckGuard.ThrowIfOutOfRange(
+                SignalValidator.CheckFrequency(component.Frequency),
+                $"{nameof(components)}[{k}].{nameof(SineComponent.Frequency)}");
+            LimitCheckGuard.ThrowIfOutOfRange(
+                SignalValidator.CheckAmplitude(component.Amplitude),
+                $"{nameof(components)}[{k}].{nameof(SineComponent.Amplitude)}");
+
+            if (component.Phase is null)
+            {
+                throw new ArgumentNullException($"{nameof(components)}[{k}].{nameof(SineComponent.Phase)}");
+            }
+        }
     }
 }

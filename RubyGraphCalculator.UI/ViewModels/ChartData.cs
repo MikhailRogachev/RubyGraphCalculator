@@ -8,12 +8,16 @@ namespace RubyGraphCalculator.UI.ViewModels;
 /// <param name="SumLimit">The sum of the amplitudes: the top chart's Y axis is fixed at ±SumLimit.</param>
 /// <param name="SpectrumFrequencies">Frequencies of the spectrum points in Hz.</param>
 /// <param name="SpectrumAmplitudes">Amplitudes; one value per element of <paramref name="SpectrumFrequencies"/>.</param>
+/// <param name="InitialSpan">The time span in seconds the top chart shows first (from <c>SignalView.InitialSpan</c>).</param>
+/// <param name="Peaks">Labels of the spectrum peaks, in the order <c>PeakFinder.Find</c> returns them.</param>
 /// <remarks>
-/// Record equality compares the arrays by reference, not by content.
+/// Record equality compares the arrays and the list by reference, not by content.
 /// </remarks>
 public sealed record ChartData(
     double[] SumValues,
     double SampleRate,
     double SumLimit,
     double[] SpectrumFrequencies,
-    double[] SpectrumAmplitudes);
+    double[] SpectrumAmplitudes,
+    double InitialSpan,
+    IReadOnlyList<PeakLabel> Peaks);

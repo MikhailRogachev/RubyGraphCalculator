@@ -90,7 +90,12 @@
   (two calculations never run at the same time); only `CancelCalculationCommand` is enabled.
   The View disables the fields through `IsCalculating`
 - Chart data is one property `ChartData? Charts` with `record ChartData(double[] SumValues, double SampleRate,
-  double SumLimit, double[] SpectrumFrequencies, double[] SpectrumAmplitudes)` in `ViewModels/`.
+  double SumLimit, double[] SpectrumFrequencies, double[] SpectrumAmplitudes, double InitialSpan,
+  IReadOnlyList<PeakLabel> Peaks)` in `ViewModels/`, `record PeakLabel(double Frequency, double Amplitude, string Text)`.
+  `InitialSpan` comes from `SignalView.InitialSpan` (Core) for the snapshot components and duration.
+  `Peaks` come from `PeakFinder.Find` (Core), called in `MainViewModel` after `await` (one pass, a few ms; the
+  `SignalAnalysis` contract does not change). Label text: "<frequency> Hz · <amplitude>", both "0.###",
+  e.g. "440.002 Hz · 0.998"; the same order as `PeakFinder` returns.
   `SumLimit` is the sum of the amplitudes (fixed Y axis of the top chart). `null` means empty charts.
   One property, so both charts always show the same calculation
 - `StatusText`: "Ready" (also at start and after a cancel), "Calculating…" while it runs, "Calculation failed"
