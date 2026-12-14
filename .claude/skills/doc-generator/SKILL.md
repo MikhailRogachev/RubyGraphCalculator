@@ -1,6 +1,6 @@
 ---
 name: doc-generator
-description: Writes and updates RubyGraphCalculator documentation (C#, WPF, MVVM) in documentation/ only, verified against the code and without changing it - user guide built around the existing screenshots, UI spec, architecture, Core and UI reference, how-to guides, index. Use when asked to document the project, write or update the user guide or describe its screenshots, describe the architecture, document Core math (angles, signals, FFT, spectrum, aliasing) or the ViewModels, or sync docs with the code, e.g. "document the project", "write the user guide", "describe the architecture", "update the docs". Not for explaining code in chat, writing features or tests, or Word/PDF output.
+description: Writes and updates RubyGraphCalculator documentation (C#, WPF, MVVM) in documentation/ plus the index in the root README.md, verified against the code and without changing it - user guide built around the existing screenshots, UI spec, architecture, Core and UI reference, how-to guides, index. Use when asked to document the project, write or update the user guide or describe its screenshots, describe the architecture, document Core math (angles, signals, FFT, spectrum, aliasing) or the ViewModels, or sync docs with the code, e.g. "document the project", "write the user guide", "describe the architecture", "update the docs". Not for explaining code in chat, writing features or tests, or Word/PDF output.
 ---
 
 # doc-generator (RubyGraphCalculator)
@@ -13,20 +13,24 @@ folder. Run scripts from the project root, for example
 `python .claude/skills/doc-generator/scripts/map_project.py .`
 
 ## Ground rules
-- All documents go into `documentation/` and nowhere else: not the root
-  `README.md`, not CLAUDE.md, no other docs folder. Never change program logic;
-  don't touch `.cs`/`.xaml` files (no XML doc comments).
+- All documents go into `documentation/`, except the index, which is the
+  root `README.md`. Nothing else: not CLAUDE.md, no other docs folder.
+  Never change program logic; don't touch `.cs`/`.xaml` files (no XML
+  doc comments).
 - Every fact (class and member names, parameters, ranges, defaults, units,
   commands, UI labels) must come from a file you opened. UI labels come
   from `.xaml`, not from the spec. Can't confirm it → write
   `<!-- TODO: verify -->`; a plausible invention is worse than a gap.
-- Layout inside `documentation/`:
-  - `README.md` — index of all documents (entry point)
-  - `user-guide.md` — end-user guide built around the screenshots in `img/`
-  - `ui-spec.md` — the UI design spec (existing; update only on request)
-  - `architecture.md` — projects, components, data flow, decisions
-  - `reference/<area>.md` — Core and UI types, one file per area
-  - `howto/<task>.md` — developer tasks, one task per file
+- Layout:
+  - `README.md` (project root) — index of all documents (entry point);
+    its links start with `documentation/`
+  - `documentation/` holds everything else:
+    - `user-guide.md` — end-user guide built around the screenshots in `img/`
+    - `ui-spec.md` — the UI design spec (existing; update only on request)
+    - `architecture.md` — projects, components, data flow, decisions
+    - `reference/<area>.md` — Core and UI types, one file per area
+    - `howto/<task>.md` — developer tasks, one task per file
+    - `DOCS-CONFIG.md` — documentation settings
 - If CLAUDE.md or `ui-spec.md` disagree with the code, document the
   code and list the mismatch in the report: it may be a bug.
 - Don't document dead or duplicate code as part of the system; list it.
@@ -74,14 +78,15 @@ in `documentation/architecture.md`, add new terms there.
 5. **Write** from `assets/` templates; drop sections that don't apply.
    Order (all under `documentation/`): `architecture.md` →
    `reference/*.md` → `howto/*.md` → `user-guide.md` (extend the existing
-   file with `assets/user-guide.md` as a guide) → `README.md` last
-   (the index links to the rest; template `assets/README.md`).
+   file with `assets/user-guide.md` as a guide) → the root `README.md`
+   last (the index links to the rest; template `assets/README.md`).
+   Update the existing root `README.md`; never create `documentation/README.md`.
    Architecture explains *why*: look in CLAUDE.md files, comments and
    `git log`. No reason found → describe *what*, mark *why* as TODO.
-6. **Verify.** Run `scripts/check_links.py documentation` and fix broken
+6. **Verify.** Run `scripts/check_links.py README.md documentation` and fix broken
    links; review unused images. Re-check every name, range, default, label
-   and command against the code. `git status` must show changes only under
-   `documentation/`.
+   and command against the code. `git status` must show changes only in
+   `README.md` and under `documentation/`.
 7. **Report.** Files created/updated, TODOs (incl. screenshots needed),
    code/notes mismatches, suspected dead code. Update "Last documented".
 

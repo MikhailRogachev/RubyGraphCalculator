@@ -1,26 +1,26 @@
 <!--
-TEMPLATE: documentation index → documentation/README.md. Written LAST, after the
-other documents exist. Fill every {placeholder} from the code and config. Keep it
+TEMPLATE: documentation index → README.md in the project root. Written LAST, after
+the other documents exist. Fill every {placeholder} from the code and config. Keep it
 short: it routes readers to the documents, it doesn't replace them.
-All links are relative to documentation/.
+All links are relative to the project root, so they start with documentation/.
 -->
 # RubyGraphCalculator documentation
 
 {One or two sentences: a simulator for learning trigonometric functions and spectra:
 build a sum of up to {MaxComponents} sine waves and see its spectrum.}
 
-![{Main window}](img/main-window-example.png)
+![{Main window}](documentation/img/main-window-example.png)
 
 ## For users
 
-- [User guide](user-guide.md): how to use the simulator
+- [User guide](documentation/user-guide.md): how to use the simulator
 
 ## For developers
 
-- [Architecture](architecture.md): how the parts fit together and why
-- [Reference](reference/): Core math and UI types
-- [How-to guides](howto/): build, test, extend
-- [UI specification](ui-spec.md): the design the UI follows
+- [Architecture](documentation/architecture.md): how the parts fit together and why
+- [Reference](documentation/reference/): Core math and UI types
+- [How-to guides](documentation/howto/): build, test, extend
+- [UI specification](documentation/ui-spec.md): the design the UI follows
 
 ## Quick start
 
