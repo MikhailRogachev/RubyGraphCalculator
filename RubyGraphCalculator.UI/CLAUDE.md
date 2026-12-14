@@ -1,5 +1,5 @@
 # RubyGraphCalculator.UI
-- Detailed UI behaviour (layout, phase display, validation, calculation, session): see `docs/ui-spec.md`.
+- Detailed UI behaviour (layout, phase display, validation, calculation, session): see `documentation/ui-spec.md`.
   Read it before changing any UI behaviour. The UI language is English
 - Allowed packages: `ScottPlot.WPF`, `Serilog`, `Serilog.Sinks.File`, `Serilog.Sinks.Debug`.
   Other packages — only upon explicit request.
@@ -126,7 +126,7 @@
   so the result comes back on the UI thread
 - Tests of `SignalAnalysisService` use the real Core (no mocks). `MainViewModel` tests mock `ISignalAnalysisService` with Moq
 
-## Session (`Services/`, docs/ui-spec.md section 10)
+## Session (`Services/`, documentation/ui-spec.md section 10)
 - `ISessionStore`, `SessionData`, `SignalState`, `SessionLoadResult`, `IDialogService` live in `UI/Services` next to
   their implementations. Not in Core: they describe the window (field texts, dialogs), not the math
 - `record SessionData(int Version, string SampleRateText, string DurationText, IReadOnlyList<SignalState> Signals)`,
@@ -176,7 +176,7 @@
   delete error → "The saved session could not be deleted: <reason>" (and an Error in the log)
 
 ## Main window view (`Views/MainWindow.xaml`)
-- Title "RubyGraphCalculator"; Width 1280, Height 800, MinWidth 1024, MinHeight 768. Layout from `docs/ui-spec.md` section 1:
+- Title "RubyGraphCalculator"; Width 1280, Height 800, MinWidth 1024, MinHeight 768. Layout from `documentation/ui-spec.md` section 1:
   left a parameter panel of fixed width 340 inside a vertical `ScrollViewer`; right two charts one above the other
   ("Sum of signals" on top, "Spectrum" below), equal height; bottom a status bar across the whole width
 - Code-behind only calls `InitializeComponent`. Everything else is bindings, commands and attached behaviors
@@ -231,7 +231,7 @@
   not "4,800" or "4.800"; the ScottPlot default follows the Windows settings). Not "0.###": time ticks can be
   0.00002 s, and 3 decimals would show "0" or the same label twice
 
-## Key UI rules (details in `docs/ui-spec.md`)
+## Key UI rules (details in `documentation/ui-spec.md`)
 - Two charts in one window: the sum of up to 4 sine waves on top, its spectrum below
 - Charts recalculate when the cursor leaves a changed field, and when a signal is added or removed;
   switching the phase unit does not recalculate
